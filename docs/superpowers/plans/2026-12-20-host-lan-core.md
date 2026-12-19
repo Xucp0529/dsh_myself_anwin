@@ -98,12 +98,12 @@
 
 **Interfaces:** `lib/index.js` 命名导出 `name='dsh-lan-host'`, `inject=[]`, `apply(ctx)`；用 `ctx.effect(() => { void host.start(); return () => host.stop() }, 'dsh-lan-host: lan server')` 风格持有生命周期；环境变量 `DSH_LAN_HOST_HOME` 指定配置目录，可选 autostart；启动错误只写日志不崩宿主。CLI：`node host/bin/dsh-lan-host.js init --address <private-ip> [--port 51887] [--fixed] [--name <name>]` 校验并保存；`... run` 启动并打印 URL/配对载荷字段（ticket 属于一次性资格，注意屏幕上会显示）；`... status` 可省略。若启动时缺地址，列出候选私网地址和提示。
 
-- [ ] 测试：mock ctx 捕获 effect 清理函数，确保 start/stop 可调用、不抛；CLI init 在临时 `DSH_LAN_HOST_HOME` 下生成配置且拒绝公网地址。
-- [ ] 写 `host/README.md`（当前能力/未实现项、配置目录、CLI 用法、安全边界、与官方插件冲突提示）；更新根 `README.md` 当前状态与地图，不改写设计文档与上游快照。
+- [x] 测试：mock ctx 捕获 effect 清理函数，确保 start/stop 可调用、不抛；CLI init 在临时 `DSH_LAN_HOST_HOME` 下生成配置且拒绝公网地址。
+- [x] 写 `host/README.md`（当前能力/未实现项、配置目录、CLI 用法、安全边界、与官方插件冲突提示）；更新根 `README.md` 当前状态与地图，不改写设计文档与上游快照。
 - [ ] 最终验证：`npm test --prefix host`（全部通过并记录数量）→ `git status` 干净；fresh reviewer 审查 `main..HEAD`；无 Critical/Important 后收尾提交。若有 Minor 与 scope rulings 记录进最终回复与 `docs/superpowers/reviews/`。
 
 ## 收尾核对
 
-- [ ] 上游快照未改（`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201` 为空）；Android `:protocol:test` 仍 21 项通过（路径未变）。
-- [ ] `host/` 无任何第三方运行依赖、无出站客户端代码、无公网线路；只有显式私网 IPv4 监听。
+- [x] 上游快照未改（`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201` 为空）；Android `:protocol:test` 仍 21 项通过（路径未变）。
+- [x] `host/` 无任何第三方运行依赖、无出站客户端代码、无公网线路；只有显式私网 IPv4 监听。
 - [ ] 新提交全部在 `phase1/host-lan-core` 分支；完成后征询是否合并 main。
