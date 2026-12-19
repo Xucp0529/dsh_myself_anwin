@@ -119,7 +119,17 @@
 
 ## 收尾核对
 
-- [ ] `git log --oneline main..HEAD` 可看到本计划的提交。
-- [ ] 最新测试输出：`:protocol:test` 所有用例 PASS，`:app:assembleDebug` BUILD SUCCESSFUL。
-- [ ] 没有任何协议回退到明文、没有新增公网依赖；向量文件未修改（`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201/test/e2ee-vectors.json` 为空）。
-- [ ] 把本计划中的所有事项完成状态与最终验证结果写入最终回复。
+- [x] `git log --oneline main..HEAD` 可看到本计划的提交。
+- [x] 最新测试输出：`:protocol:test` 所有用例 PASS，`:app:assembleDebug` BUILD SUCCESSFUL。
+- [x] 没有任何协议回退到明文、没有新增公网依赖；向量文件未修改（`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201/test/e2ee-vectors.json` 为空）。
+- [x] 把本计划中的所有事项完成状态与最终验证结果写入最终回复。
+
+### 完成记录（2026-12-20）
+
+- 分支 `phase0/android-protocol-core`，提交 `c4cb70d..cc98e7a`（5 个实现/文档提交；另有本条记录提交）。
+- 最终验证命令：`.\gradlew.bat :protocol:test --rerun-tasks :app:assembleDebug --console=plain` → **BUILD SUCCESSFUL**；JUnit XML 合计 **21 tests / 0 failures / 0 errors / 0 skipped**（AeadTest 8、KeyDerivationTest 5、SignatureTest 7、VectorFixtureTest 1）。
+- `app-debug.apk`：9,454,758 bytes；aapt2 badging：包名 `com.dshmobile.lan`、versionName `0.1.0-phase0`、minSdk 26、targetSdk 35、可启动 `MainActivity`；合并 Manifest 无 `INTERNET` 权限。
+- `.\gradlew.bat :app:lintDebug` → BUILD SUCCESSFUL，0 errors / 2 warnings（缺应用图标、`allowBackup` 在新系统上的弃用提示；阶段 0 占位壳暂不处理）。
+- 独立 fresh reviewer（deepseek-account/deepseek-flash，范围 `be0e29d..cc98e7a`）：无 Critical、无 Important，4 条 Minor；结论 **Ready to merge: Yes**。Minor、scope rulings 与逐任务验证记录见 [review record](../reviews/2026-12-20-android-protocol-core.md)。
+- 未做真机验证：`adb devices` 为空；小米 15 的 Android API 级/HyperOS 构建号仍待确认，APK 只确认能构建、未安装运行。
+- 宿主 LAN-only 裁剪、Android 网络/配对/凭据/时钟与重放/业务界面不在本计划内，均未开始。
