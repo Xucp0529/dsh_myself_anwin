@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DSH LAN</string>
+    <string name="phase0_badge">阶段 0 · 工程骨架</string>
+    <string name="phase0_tagline">仅局域网连接 · 协议 v2</string>
+    <string name="phase0_status_title">协议内核已就绪</string>
+    <string name="phase0_status_body">Kotlin 协议内核已通过宿主测试向量；配对、会话与流式界面将在后续阶段接入。</string>
+    <string name="phase0_next">当前不包含网络请求、配对或业务界面。</string>
+</resources>

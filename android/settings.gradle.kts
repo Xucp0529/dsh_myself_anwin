@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "dsh-lan"
+include(":app")
 include(":protocol")

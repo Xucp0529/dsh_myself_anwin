@@ -111,11 +111,11 @@
 - Create: `android/README.md`, `README.md`（仓库根首页）
 - Modify: `android/app/build.gradle.kts`, `android/settings.gradle.kts`（labelled in Task 1）
 
-- [ ] App 只做阶段 0 占位：Compose `MaterialTheme` + `Surface`，标题 "DSH LAN"，三行纯文字（"仅局域网连接 · 协议 v2" / "阶段 0 · Android 工程骨架" / "配对与会话界面将在后续阶段接入"）。不申请 INTERNET 权限、不添加明文 HTTP 开关、不展示任何公网线路入口。app 依赖 `implementation(project(":protocol"))`，证明接线。
-- [ ] `android/README.md`：工具链版本与位置、两个模块职责、构建/测试命令（`.\gradlew.bat :protocol:test`、`.\gradlew.bat :app:assembleDebug`）、当前状态、仍待真机确认的机型 API 级；说明 `protocol/` 尚无网络层，且不覆盖时钟/重放（下一阶段）。
-- [ ] 运行 `.\gradlew.bat :protocol:test :app:assembleDebug --stacktrace`；确认所有测试通过、`android/app/build/outputs/apk/debug/app-debug.apk` 存在、大小为 KB 级且非空。
-- [ ] 在根 `README.md` 记录当前为已开工的阶段 0A 及文档/代码入口，不改写设计文档。
-- [ ] 提交：`docs: document phase 0A toolchain and add root README`；最后检查 `git status` 干净（除被忽略路径）。
+- [x] App 只做阶段 0 占位：Compose `MaterialTheme` + `Surface`，标题 "DSH LAN"，三行纯文字（"仅局域网连接 · 协议 v2" / "阶段 0 · Android 工程骨架" / "配对与会话界面将在后续阶段接入"）。不申请 INTERNET 权限、不添加明文 HTTP 开关、不展示任何公网线路入口。app 依赖 `implementation(project(":protocol"))`，证明接线。
+- [x] `android/README.md`：工具链版本与位置、两个模块职责、构建/测试命令（`.\gradlew.bat :protocol:test`、`.\gradlew.bat :app:assembleDebug`）、当前状态、仍待真机确认的机型 API 级；说明 `protocol/` 尚无网络层，且不覆盖时钟/重放（下一阶段）。
+- [x] 运行 `.\gradlew.bat :protocol:test :app:assembleDebug --stacktrace`；确认所有测试通过、`android/app/build/outputs/apk/debug/app-debug.apk` 存在、大小为 KB 级且非空。
+- [x] 在根 `README.md` 记录当前为已开工的阶段 0A 及文档/代码入口，不改写设计文档。
+- [x] 提交：`docs: document phase 0A toolchain and add root README`；最后检查 `git status` 干净（除被忽略路径）。
 
 ## 收尾核对
 
