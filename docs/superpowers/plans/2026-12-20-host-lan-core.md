@@ -62,8 +62,8 @@
 - `defaultDataDir({env=process.env,homedir=os.homedir()})`, `openConfigStore(file,{now,hostname,randomBytes}) -> {get(), update(patch), rotateTicket(now?), file}`；schema version 1：`instanceId`(8 hex)、`name`、`lanBindAddress`(空或 IPv4)、`lanPort`(1024..65535 默认 51887)、`lanPortFixed`(bool 默认 false)、`pairingTicket`(43 字符 base64url)、`createdAt`、`lastPairedAt`。首次打开自动生成身份+票据并落盘（0600）；损坏 JSON 拒绝加载，不静默覆盖。
 - `openDeviceStore(file,{now,randomBytes,randomUUID,ttlMs=365天}) -> {issue({instanceId,device,deviceKey,keyId,ttlMs?}), lookupToken(token,instanceId), findByKeyId(keyId,instanceId), revoke(record), isLive(record), list(instanceId), file}`。凭据形态 `<instanceId>.<expSec>.<43 base64url>`；记录 `{instanceId,deviceId,tokenHash,keyId,deviceKey,createdAt,expiresAt,revokedAt,lastSeenAt, ...安全裁剪的device元信息}`；只存 token 的 SHA-256，不存 token 原文。
 
-- [ ] RED→GREEN 测试：10/8、172.16/12、192.168/16 通过；127/8、169.254、公网、0.0.0.0、100.64 拒绝；list 仅返回 non-internal 私网 IPv4；不属于本机网卡的私网地址拒绝；allowLoopback 时 127.0.0.1 才通过。配置首次生成/重载持久/rotateTicket 改变票据/坏 JSON 抛错/原子写入无残留 tmp。设备 issue 返回 token、文件无 token 原文、lookup 可区分 active/expired/revoked、keyId 冲突拒绝、不泄漏 `tokenHash`/`deviceKey` 到状态列表。
-- [ ] 实现三个模块并跑 `npm test --prefix host` → GREEN。提交：`feat(host): add private LAN validation and persistent config/device stores`。
+- [x] RED→GREEN 测试：10/8、172.16/12、192.168/16 通过；127/8、169.254、公网、0.0.0.0、100.64 拒绝；list 仅返回 non-internal 私网 IPv4；不属于本机网卡的私网地址拒绝；allowLoopback 时 127.0.0.1 才通过。配置首次生成/重载持久/rotateTicket 改变票据/坏 JSON 抛错/原子写入无残留 tmp。设备 issue 返回 token、文件无 token 原文、lookup 可区分 active/expired/revoked、keyId 冲突拒绝、不泄漏 `tokenHash`/`deviceKey` 到状态列表。
+- [x] 实现三个模块并跑 `npm test --prefix host` → GREEN。提交：`feat(host): add private LAN validation and persistent config/device stores`。
 
 ### Task 3: 请求守卫（凭据 → 验签 → 时钟 → 重放 → 信封）
 
@@ -77,8 +77,8 @@
 - `sealResponseEnvelope({method,path,request,keys,payload,nonce?}) -> {v:2,n,c}`（`n=base64url(nonce)`、`c=base64(ciphertext||tag)`）。
 - `createPairThrottle({now,maxFailures=8,windowMs=60000}) -> {check(key)->{allowed,retryAfterSec},fail(key),clear(key)}`。
 
-- [ ] 先写失败测试：用固定事务向量/自造密钥构造头与 body，验证成功解封、`body` 一致、`params` 字段还原；负例覆盖缺 key-id/缺签名部分/错签名（含签名后改 body 一字节）/错 keyId/错方向或篡改密文/空 body GET/JSON 坏信封/clock-skew（附 serverTime）/重放（POST 第二次 409，GET 不记）/错误 params；authOutcome 四类 reason；Bearer 兜底与独立头优先；明文凭据不落日志。
-- [ ] 实现并 GREEN；提交：`feat(host): add v2 request guard with clock and replay checks`.
+- [x] 先写失败测试：用固定事务向量/自造密钥构造头与 body，验证成功解封、`body` 一致、`params` 字段还原；负例覆盖缺 key-id/缺签名部分/错签名（含签名后改 body 一字节）/错 keyId/错方向或篡改密文/空 body GET/JSON 坏信封/clock-skew（附 serverTime）/重放（POST 第二次 409，GET 不记）/错误 params；authOutcome 四类 reason；Bearer 兜底与独立头优先；明文凭据不落日志。
+- [x] 实现并 GREEN；提交：`feat(host): add v2 request guard with clock and replay checks`.
 
 ### Task 4: 私网 HTTP 服务 + 配对 + 最小已认证接口
 
