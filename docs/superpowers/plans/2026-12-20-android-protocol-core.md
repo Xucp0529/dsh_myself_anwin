@@ -61,10 +61,10 @@
 - `object DshEncoding { fun base64Url(ByteArray): String; fun decodeBase64Url(String): ByteArray; fun base64(ByteArray): String; fun decodeBase64(String): ByteArray }`
 - `object ProtocolV2 { const val PROTO_VERSION=2; const val NONCE_BYTES=12; const val TAG_BYTES=16; const val KEY_BYTES=32; data class SessionKeys(val up: ByteArray, val down: ByteArray, val sig: ByteArray); fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int = 32): ByteArray; fun derivePairKey(ticket: ByteArray, instanceId: String): ByteArray; fun deriveSessionKeys(deviceKey: ByteArray): SessionKeys }`
 
-- [ ] RED：写 `KeyDerivationTest`：向量 `derivePairKey(ticket, instanceId)` == `expect.pairKey`；`deriveSessionKeys(deviceKey)` 三把分别等于 `keyUp/keyDown/keySig`；`base64Url(ByteArray(12){0x44}) == "RERERERERERERERE"`；`decodeBase64Url("!!")` 抛 `IllegalArgumentException`；`derivePairKey(ByteArray(31), ...)`、`deriveSessionKeys(ByteArray(31))` 抛 `IllegalArgumentException`。运行 `.\gradlew.bat :protocol:test --tests "*KeyDerivationTest"`，记录编译失败（未实现）。
-- [ ] GREEN：实现严格的 base64/base64url 字符校验、RFC 5869 extract+expand（空 salt 用 32 字节零），实现两套派生；所有字符串显式 `Charsets.UTF_8`。
-- [ ] REFACTOR：抽取 `hmacSha256(key, data)` 私有助手；运行 `:protocol:test` 全绿。
-- [ ] 提交：`feat(protocol): add strict encodings and HKDF-SHA256 key derivation`。
+- [x] RED：写 `KeyDerivationTest`：向量 `derivePairKey(ticket, instanceId)` == `expect.pairKey`；`deriveSessionKeys(deviceKey)` 三把分别等于 `keyUp/keyDown/keySig`；`base64Url(ByteArray(12){0x44}) == "RERERERERERERERE"`；`decodeBase64Url("!!")` 抛 `IllegalArgumentException`；`derivePairKey(ByteArray(31), ...)`、`deriveSessionKeys(ByteArray(31))` 抛 `IllegalArgumentException`。运行 `.\gradlew.bat :protocol:test --tests "*KeyDerivationTest"`，记录编译失败（未实现）。
+- [x] GREEN：实现严格的 base64/base64url 字符校验、RFC 5869 extract+expand（空 salt 用 32 字节零），实现两套派生；所有字符串显式 `Charsets.UTF_8`。
+- [x] REFACTOR：抽取 `hmacSha256(key, data)` 私有助手；运行 `:protocol:test` 全绿。
+- [x] 提交：`feat(protocol): add strict encodings and HKDF-SHA256 key derivation`。
 
 ### Task 3: AES-256-GCM 加解密与 AAD 口径
 
