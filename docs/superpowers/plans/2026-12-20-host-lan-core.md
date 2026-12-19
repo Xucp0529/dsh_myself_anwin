@@ -89,8 +89,8 @@
 - `createLanHost({dataDir?,now?,hostname?,randomBytes?,networkInterfaces?,allowLoopbackForTests?,bindAddressOverride?,portOverride?,retryDelays?,logger?}) -> {start(),stop(),status(),pairing(),candidates(),config,devices}`；`status()` 至少 `{state:'stopped'|'needs-address'|'error'|'listening', address, port, url, instanceId, name, error}`。
 - 路由：`GET /api/mobile/v1/health`（明文 `{ok:true,service:'dsh-mobile-plugin',implementation:'dsh-lan-host',instanceId,apiVersion:1}`）、`POST /api/mobile/v1/pair` 与别名 `/__lan_pair`（sealed v2 握手；旧形状 400 对应 code；成功后轮换票据；429 限流）、`GET /api/mobile/v1/status`（guarded，返回 LAN-only 最小状态）、`POST /api/mobile/v1/device-credential/revoke`（guarded，吊销当前设备）、其余 404 明文 `{ok:false,error:{code:'not-found'}}`。不暴露任何公网配置/中转/远程路由。
 
-- [ ] 先写集成测试（用内置 `http.request` 直连回环测试口，不使用任何外部网络）：health 明文；完整客户端配对 → 解封拿到 token/cookie/deviceId/credentialExpiresAt/lanUrls → 原票据二次配对 401；旧 proto / 无 sealed code 正确；非法 JSON/错误 sealed 401；body 超限 413；`status` 未带凭据 401 unauthorized，被吊销后 401 device-revoked；v2 加密 status 200 且响应用 down key 按请求 AAD 解开；POST revoke 后凭据立即失效；POST 重放 409。端口占用测试：占用首选端口 → 自动换口且配置写回新端口；`lanPortFixed=true` → state=error 且不换口。无地址 → state=needs-address 不监听；公网/回环地址（无测试开关）→ state=error 不监听。
-- [ ] 实现并跑全套测试；`host/` 源码/依赖扫描测试：`package.json` 无 dependencies/devDependencies，`host/lib` 无出站 HTTP/WebSocket 客户端、无外部 URL、无 relay/tunnel/p2p 模块名。提交：`feat(host): add private-address HTTP server, pairing and minimal guarded API`。
+- [x] 先写集成测试（用内置 `http.request` 直连回环测试口，不使用任何外部网络）：health 明文；完整客户端配对 → 解封拿到 token/cookie/deviceId/credentialExpiresAt/lanUrls → 原票据二次配对 401；旧 proto / 无 sealed code 正确；非法 JSON/错误 sealed 401；body 超限 413；`status` 未带凭据 401 unauthorized，被吊销后 401 device-revoked；v2 加密 status 200 且响应用 down key 按请求 AAD 解开；POST revoke 后凭据立即失效；POST 重放 409。端口占用测试：占用首选端口 → 自动换口且配置写回新端口；`lanPortFixed=true` → state=error 且不换口。无地址 → state=needs-address 不监听；公网/回环地址（无测试开关）→ state=error 不监听。
+- [x] 实现并跑全套测试；`host/` 源码/依赖扫描测试：`package.json` 无 dependencies/devDependencies，`host/lib` 无出站 HTTP/WebSocket 客户端、无外部 URL、无 relay/tunnel/p2p 模块名。提交：`feat(host): add private-address HTTP server, pairing and minimal guarded API`。
 
 ### Task 5: Cordis 入口、CLI、文档与最终验证
 
