@@ -85,4 +85,36 @@ class LanHostClientInteropTest {
         val session = LanHostClient().pair(pairing, DeviceIdentity.generate())
         assertTrue(session.token.startsWith("${pairing.instanceId}."))
     }
+
+    @Test
+    fun `protected status is decrypted with the paired session keys`() {
+        val client = LanHostClient()
+        val pairing = PairingPayload.parse(host.pairingJson)
+        val session = client.pair(pairing, DeviceIdentity.generate())
+
+        val status = client.status(session)
+
+        assertEquals("dsh-lan-host", status.implementation)
+        assertEquals(session.instanceId, status.instanceId)
+        assertEquals(pairing.name, status.name)
+        assertEquals("lan-only", status.mode)
+        assertEquals(session.expiresAt, status.credentialExpiresAt)
+        assertTrue(abs(status.serverTime - System.currentTimeMillis()) < 10_000)
+    }
+
+    @Test
+    fun `revoking a session makes subsequent status return device-revoked`() {
+        val client = LanHostClient()
+        val session = client.pair(
+            PairingPayload.parse(host.pairingJson),
+            DeviceIdentity.generate(),
+        )
+        assertTrue(client.status(session).instanceId == session.instanceId)
+
+        assertTrue(client.revoke(session))
+
+        val error = assertThrows(DshApiException::class.java) { client.status(session) }
+        assertEquals(401, error.status)
+        assertEquals("device-revoked", error.code)
+    }
 }

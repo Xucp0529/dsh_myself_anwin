@@ -102,6 +102,16 @@ data class HostHealth(
     val implementation: String,
 )
 
+data class HostStatus(
+    val implementation: String,
+    val version: String,
+    val instanceId: String,
+    val name: String,
+    val mode: String,
+    val serverTime: Long,
+    val credentialExpiresAt: Long,
+)
+
 data class DeviceIdentity(
     val deviceKey: String,
     val keyId: String,

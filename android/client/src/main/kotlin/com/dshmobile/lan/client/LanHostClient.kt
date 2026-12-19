@@ -136,6 +136,121 @@ class LanHostClient(
         return session
     }
 
+    fun status(session: DshSession): HostStatus {
+        val root = guarded(session, "GET", "$API_BASE/status")
+        if (root.boolField("ok") != true) throw DshProtocolException("状态响应失败")
+        val instanceId = root.stringField("instanceId")?.takeIf { it.isNotBlank() }
+            ?: throw DshProtocolException("状态响应缺少 instanceId")
+        if (instanceId != session.instanceId) {
+            throw DshProtocolException("状态响应不属于当前会话的宿主实例")
+        }
+        val mode = root.stringField("mode")
+        if (mode != "lan-only") throw DshProtocolException("宿主状态不是 lan-only")
+        return HostStatus(
+            implementation = root.stringField("implementation")
+                ?: throw DshProtocolException("状态响应缺少 implementation"),
+            version = root.stringField("version")
+                ?: throw DshProtocolException("状态响应缺少 version"),
+            instanceId = instanceId,
+            name = root.stringField("name")
+                ?: throw DshProtocolException("状态响应缺少 name"),
+            mode = mode,
+            serverTime = root.longField("serverTime")
+                ?: throw DshProtocolException("状态响应缺少 serverTime"),
+            credentialExpiresAt = root.longField("credentialExpiresAt")
+                ?: throw DshProtocolException("状态响应缺少 credentialExpiresAt"),
+        )
+    }
+
+    fun revoke(session: DshSession): Boolean {
+        val root = guarded(
+            session,
+            "POST",
+            "$API_BASE/device-credential/revoke",
+            buildJsonObject {},
+        )
+        if (root.boolField("ok") != true) throw DshProtocolException("吊销响应失败")
+        return root.boolField("revoked")
+            ?: throw DshProtocolException("吊销响应缺少 revoked")
+    }
+
+    /**
+     * Builds a signed protocol v2 request and opens the encrypted response.
+     * A null payload means no body; callers that need an encrypted empty object
+     * must pass `buildJsonObject {}`.
+     */
+    private fun guarded(
+        session: DshSession,
+        method: String,
+        path: String,
+        payload: JsonElement? = null,
+    ): JsonObject {
+        val verb = method.uppercase()
+        require(verb == method) { "HTTP method must be uppercase" }
+        require(path.startsWith("$API_BASE/")) { "unexpected guarded path" }
+        val keys = ProtocolV2.deriveSessionKeys(
+            DshEncoding.decodeBase64Url(session.identity.deviceKey),
+        )
+        val ts = clock() + session.clockOffsetMs
+        val requestNonce = DshEncoding.base64Url(
+            ByteArray(ProtocolV2.NONCE_BYTES).also(random::nextBytes),
+        )
+        val body: ByteArray? = if (verb == "GET") {
+            null
+        } else if (payload == null) {
+            null
+        } else {
+            val plain = jsonText(payload).toByteArray(Charsets.UTF_8)
+            val sealed = ProtocolV2.seal(keys.up, plain, ProtocolV2.upAad(verb, path))
+            jsonText(
+                buildJsonObject {
+                    put("v", 2)
+                    put("c", DshEncoding.base64(sealed))
+                },
+            ).toByteArray(Charsets.UTF_8)
+        }
+        val bodyBytes = body ?: ByteArray(0)
+        val headers = mutableMapOf(
+            "Accept" to "application/json",
+            "X-Dsh-Proto" to "2",
+            "X-Dsh-Key-Id" to session.identity.keyId,
+            "X-Dsh-Device-Credential" to session.token,
+            "X-Dsh-Ts" to ts.toString(),
+            "X-Dsh-Nonce" to requestNonce,
+        )
+        if (body != null) headers["Content-Type"] = "application/json"
+        headers["X-Dsh-Sig"] = ProtocolV2.sign(
+            keys.sig,
+            ProtocolV2.canonicalString(verb, path, "", ts, requestNonce, bodyBytes),
+        )
+
+        val response = transport.execute(verb, session.baseUrl + path, headers, body)
+        if (response.status !in 200..299) throw apiError(response)
+        val root = parseJsonObject(response.body)
+            ?: throw DshProtocolException("受保护响应不是 JSON 对象")
+        if (root.intField("v") != 2) throw DshProtocolException("受保护响应不是 v2 信封")
+        val responseNonce = root.stringField("n")
+            ?: throw DshProtocolException("受保护响应缺少 n")
+        val cipherText = root.stringField("c")
+            ?: throw DshProtocolException("受保护响应缺少 c")
+        val plaintext = try {
+            val nonce = DshEncoding.decodeBase64Url(responseNonce)
+            if (nonce.size != ProtocolV2.NONCE_BYTES) {
+                throw IllegalArgumentException("response nonce must be 12 bytes")
+            }
+            val sealed = nonce + DshEncoding.decodeBase64(cipherText)
+            ProtocolV2.open(
+                keys.down,
+                sealed,
+                ProtocolV2.downAad(verb, path, ts, requestNonce),
+            )
+        } catch (error: Exception) {
+            throw DshProtocolException("无法解密受保护响应", error)
+        }
+        return parseJsonObject(plaintext)
+            ?: throw DshProtocolException("受保护响应明文不是 JSON 对象")
+    }
+
     private fun jsonText(element: JsonElement): String =
         Json.encodeToString(JsonElement.serializer(), element)
 
