@@ -1,7 +1,10 @@
 package com.dshmobile.lan.protocol
 
 import java.io.ByteArrayOutputStream
+import java.security.SecureRandom
+import javax.crypto.Cipher
 import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -19,7 +22,9 @@ object ProtocolV2 {
     const val TICKET_BYTES = 32
 
     private const val HMAC_SHA256 = "HmacSHA256"
+    private const val AES_GCM = "AES/GCM/NoPadding"
     private val UTF_8 = Charsets.UTF_8
+    private val secureRandom = SecureRandom()
 
     data class SessionKeys(val up: ByteArray, val down: ByteArray, val sig: ByteArray)
 
@@ -70,5 +75,72 @@ object ProtocolV2 {
             down = hkdfSha256(deviceKey, salt, "dsh-v2|down".toByteArray(UTF_8)),
             sig = hkdfSha256(deviceKey, salt, "dsh-v2|sig".toByteArray(UTF_8)),
         )
+    }
+
+    fun pairAad(instanceId: String): String = "pair|v2|$instanceId"
+
+    fun upAad(method: String, path: String): String = "v2|up|$method|$path"
+
+    fun downAad(method: String, path: String, ts: Long, nonce: String): String =
+        "v2|down|$method|$path|$ts|$nonce"
+
+    fun sseAad(path: String, ts: Long, nonce: String, seq: Long): String =
+        "v2|down|sse|$path|$ts|$nonce|$seq"
+
+    fun fileAad(path: String, nonce: String, seq: Long): String =
+        "v2|down|file|$path|$nonce|$seq"
+
+    fun paramsAad(ts: Long, nonce: String): String = "v2|params|$ts|$nonce"
+
+    /**
+     * Seals with a caller-supplied nonce. Output layout: nonce(12) || ciphertext || tag(16).
+     * The caller owns nonce uniqueness for a given key.
+     */
+    fun sealWithNonce(
+        key: ByteArray,
+        nonce: ByteArray,
+        plaintext: ByteArray,
+        aad: String,
+    ): ByteArray {
+        requireKey(key)
+        require(nonce.size == NONCE_BYTES) { "nonce must be $NONCE_BYTES bytes" }
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(TAG_BYTES * 8, nonce),
+        )
+        if (aad.isNotEmpty()) cipher.updateAAD(aad.toByteArray(UTF_8))
+        return nonce + cipher.doFinal(plaintext)
+    }
+
+    /** Seals with a fresh random 12-byte nonce. */
+    fun seal(key: ByteArray, plaintext: ByteArray, aad: String): ByteArray {
+        requireKey(key)
+        val nonce = ByteArray(NONCE_BYTES).also(secureRandom::nextBytes)
+        return sealWithNonce(key, nonce, plaintext, aad)
+    }
+
+    /**
+     * Opens nonce(12) || ciphertext || tag(16). Authentication failures propagate as
+     * AEADBadTagException; no partial plaintext is ever returned.
+     */
+    fun open(key: ByteArray, sealed: ByteArray, aad: String): ByteArray {
+        requireKey(key)
+        require(sealed.size >= NONCE_BYTES + TAG_BYTES) { "ciphertext too short" }
+        val nonce = sealed.copyOfRange(0, NONCE_BYTES)
+        val ciphertextAndTag = sealed.copyOfRange(NONCE_BYTES, sealed.size)
+        val cipher = Cipher.getInstance(AES_GCM)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(TAG_BYTES * 8, nonce),
+        )
+        if (aad.isNotEmpty()) cipher.updateAAD(aad.toByteArray(UTF_8))
+        return cipher.doFinal(ciphertextAndTag)
+    }
+
+    private fun requireKey(key: ByteArray) {
+        require(key.size == KEY_BYTES) { "key must be $KEY_BYTES bytes" }
     }
 }

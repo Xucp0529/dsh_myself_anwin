@@ -83,10 +83,10 @@
 - `ProtocolV2.seal(key: ByteArray, plaintext: ByteArray, aad: String): ByteArray`
 - `ProtocolV2.open(key: ByteArray, sealed: ByteArray, aad: String): ByteArray`
 
-- [ ] RED：`AeadTest` 用向量断言四个密文逐字节相等：`sealWithNonce(pairKey, pairNonce, pairPlain, pairAad(instanceId)) == pairSealed`，`upSealed`（`POST /api/mobile/v1/session/send`），`downSealed`（非空 ts `1761292800123` + bodyNonce 的 base64url），`paramsSealed`；`open` 四个分别还原明文。负例：翻转 `upSealed` 最后一个字节、换成错误 AAD、用 `down` 密钥解 `upSealed` 都抛 `AEADBadTagException`；长度 27 抛 `IllegalArgumentException`；key 31 字节/nonce 11 字节抛 `IllegalArgumentException`。`seal()` 产出的长度 = 12 + 明文 + 16、能 `open`、两次 nonce 不同。先运行确认 RED。
-- [ ] GREEN：`Cipher.getInstance("AES/GCM/NoPadding")` + `SecretKeySpec(key,"AES")` + `GCMParameterSpec(128, nonce)`；加密输出 `nonce + doFinal(plaintext)`；解密先用后 16 字节作 tag（Java 的 GCM 接受 `密文||tag` 整体输入）；AAD 为空串时不调用 `updateAAD`。
-- [ ] REFACTOR：对 key/nonce/密文长度的前置校验集中到私有 `require...` 助手；全套测试通过。
-- [ ] 提交：`feat(protocol): add AES-256-GCM seal/open with protocol v2 AADs`。
+- [x] RED：`AeadTest` 用向量断言四个密文逐字节相等：`sealWithNonce(pairKey, pairNonce, pairPlain, pairAad(instanceId)) == pairSealed`，`upSealed`（`POST /api/mobile/v1/session/send`），`downSealed`（非空 ts `1761292800123` + bodyNonce 的 base64url），`paramsSealed`；`open` 四个分别还原明文。负例：翻转 `upSealed` 最后一个字节、换成错误 AAD、用 `down` 密钥解 `upSealed` 都抛 `AEADBadTagException`；长度 27 抛 `IllegalArgumentException`；key 31 字节/nonce 11 字节抛 `IllegalArgumentException`。`seal()` 产出的长度 = 12 + 明文 + 16、能 `open`、两次 nonce 不同。先运行确认 RED。
+- [x] GREEN：`Cipher.getInstance("AES/GCM/NoPadding")` + `SecretKeySpec(key,"AES")` + `GCMParameterSpec(128, nonce)`；加密输出 `nonce + doFinal(plaintext)`；解密先用后 16 字节作 tag（Java 的 GCM 接受 `密文||tag` 整体输入）；AAD 为空串时不调用 `updateAAD`。
+- [x] REFACTOR：对 key/nonce/密文长度的前置校验集中到私有 `require...` 助手；全套测试通过。
+- [x] 提交：`feat(protocol): add AES-256-GCM seal/open with protocol v2 AADs`。
 
 ### Task 4: 规范串与 HMAC 签名
 
