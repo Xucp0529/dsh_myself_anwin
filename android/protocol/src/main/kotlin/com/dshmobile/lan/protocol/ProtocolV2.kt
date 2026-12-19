@@ -1,7 +1,9 @@
 package com.dshmobile.lan.protocol
 
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -138,6 +140,56 @@ object ProtocolV2 {
         )
         if (aad.isNotEmpty()) cipher.updateAAD(aad.toByteArray(UTF_8))
         return cipher.doFinal(ciphertextAndTag)
+    }
+
+    /**
+     * Canonical string signed by X-Dsh-Sig. Everything is taken exactly as sent:
+     * query order is preserved and the body digest is hex(sha256(on-the-wire bytes)).
+     */
+    fun canonicalString(
+        method: String,
+        path: String,
+        query: String,
+        ts: Long,
+        nonce: String,
+        bodyBytes: ByteArray,
+    ): String {
+        val verb = method.ifBlank { "GET" }.uppercase(Locale.ROOT)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bodyBytes).toLowerHex()
+        return listOf("v2", verb, path, query, ts.toString(), nonce, digest).joinToString("\n")
+    }
+
+    /** HMAC-SHA256 over the canonical string with the sig key, encoded as unpadded base64url. */
+    fun sign(keySig: ByteArray, canonical: String): String {
+        requireKey(keySig)
+        return DshEncoding.base64Url(hmacSha256(keySig, canonical.toByteArray(UTF_8)))
+    }
+
+    /** Constant-time comparison. Malformed encodings and wrong lengths return false. */
+    fun verifySignature(keySig: ByteArray, canonical: String, presented: String): Boolean {
+        requireKey(keySig)
+        val got = try {
+            DshEncoding.decodeBase64Url(presented)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        if (got.size != 32) return false
+        val want = hmacSha256(keySig, canonical.toByteArray(UTF_8))
+        return MessageDigest.isEqual(want, got)
+    }
+
+    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
+        val mac = Mac.getInstance(HMAC_SHA256)
+        mac.init(SecretKeySpec(key, HMAC_SHA256))
+        return mac.doFinal(data)
+    }
+
+    private fun ByteArray.toLowerHex(): String = buildString(size * 2) {
+        for (byte in this@toLowerHex) {
+            val value = byte.toInt() and 0xff
+            append("0123456789abcdef"[value ushr 4])
+            append("0123456789abcdef"[value and 0x0f])
+        }
     }
 
     private fun requireKey(key: ByteArray) {

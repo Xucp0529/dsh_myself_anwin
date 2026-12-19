@@ -99,9 +99,9 @@
 - `ProtocolV2.sign(keySig: ByteArray, canonical: String): String`
 - `ProtocolV2.verifySignature(keySig: ByteArray, canonical: String, presented: String): Boolean`
 
-- [ ] RED：`SignatureTest`：用 `upSealed` 的标准 base64 组装 `{"v":2,"c":"<base64>"}` 作为 `bodyBytes`，`canonicalString(requestMethod, requestPath, requestQuery, requestTs, base64Url(bodyNonce), bodyBytes)` == `expect.canonical`；`sign(keySig, canonical) == expect.signature`；`verifySignature` 对正确签名 true；对改一字节 canonical、把 presented 换成别的 32 字节 base64url、改成 `"!!"`、把 `sig` 密钥换错都 false；小写 `post` 仍得到同一规范串；空 query 时第 4 段为空字符串；`bodyBytes` 为空时摘要等于 SHA-256 空串的小写 hex。先运行确认 RED。
-- [ ] GREEN：SHA-256 摘要用小写 hex；方法空白时按 `GET`、否则 `uppercase(Locale.ROOT)`；`sign` 返回无 padding base64url；`verifySignature` 长度必须 32 字节并使用 `MessageDigest.isEqual` 常量时间比较；非法 base64url 返回 false 不抛。
-- [ ] 运行 `:protocol:test` 全绿并提交：`feat(protocol): add canonical request string and HMAC-SHA256 signatures`。
+- [x] RED：`SignatureTest`：用 `upSealed` 的标准 base64 组装 `{"v":2,"c":"<base64>"}` 作为 `bodyBytes`，`canonicalString(requestMethod, requestPath, requestQuery, requestTs, base64Url(bodyNonce), bodyBytes)` == `expect.canonical`；`sign(keySig, canonical) == expect.signature`；`verifySignature` 对正确签名 true；对改一字节 canonical、把 presented 换成别的 32 字节 base64url、改成 `"!!"`、把 `sig` 密钥换错都 false；小写 `post` 仍得到同一规范串；空 query 时第 4 段为空字符串；`bodyBytes` 为空时摘要等于 SHA-256 空串的小写 hex。先运行确认 RED。
+- [x] GREEN：SHA-256 摘要用小写 hex；方法空白时按 `GET`、否则 `uppercase(Locale.ROOT)`；`sign` 返回无 padding base64url；`verifySignature` 长度必须 32 字节并使用 `MessageDigest.isEqual` 常量时间比较；非法 base64url 返回 false 不抛。
+- [x] 运行 `:protocol:test` 全绿并提交：`feat(protocol): add canonical request string and HMAC-SHA256 signatures`。
 
 ### Task 5: Compose 外壳、工程说明与构建验证
 
