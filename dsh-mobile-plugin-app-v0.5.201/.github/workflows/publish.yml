@@ -1,0 +1,142 @@
+# 发布 dsh-mobile-plugin 到 npm —— 走 OIDC trusted publishing，不存任何 npm 令牌。
+#
+# 为什么是这条流水线：npm 2026 年起对包管理动作强制二次验证，账号上只有安全密钥时
+# 命令行每次都要人去浏览器点一下（验证器 App 那条路已关）。trusted publishing 换掉了
+# 「人点」这一步——npm 认的不是令牌而是「哪个仓库里的哪条流水线」，发布时由 GitHub
+# 现场签一张短效身份凭证。仓库与工作流文件名在 npm 包设置页登记一次即固定，
+# 改了这里必须同步去设置页改（那边只能删掉重建）。
+#
+# 触发方式：推一个与 package.json 版本号同名的 tag（v0.1.99 → 0.1.99）。
+# 版本号不在这里自动抬——抬号是一次有意的动作（见 README 的发版流程），
+# 流水线只负责把它发出去，顺带把「tag 与包内不一致」挡在认证之前。
+#
+# 前置条件（缺任何一条，这一步必然失败）：
+#   1. npm 包设置页登记了 WNLUO/dsh-mobile-plugin + publish.yml，且勾了「允许直接发布」；
+#   2. npm CLI ≥ 11.5.1（下面的 setup-node 用 Node 24，随包带 11.x）；
+#   3. package.json 的 repository.url 指向本仓库（npm 用它校验发布者身份）；
+#   4. 这个 job 有 id-token: write。
+# 另外：环境里绝不能出现 NODE_AUTH_TOKEN / NPM_TOKEN，有的话 npm 会退回令牌认证、
+# 跳过 OIDC，于是又变回要人点的那条路。
+# 第三方动作一律固定到提交号，避免浮动标签在发版途中被上游改动。
+
+name: 发布到 npm
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  # npm 用它换取短效发布凭证。缺了这一步就退化成「未认证发布」。
+  id-token: write
+
+jobs:
+  publish:
+    name: 校验并发布
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node 24 自带 npm 11.x（trusted publishing 要求 ≥11.5.1）。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      # npm CLI 太旧时会静默退回令牌认证、再以认证失败告终，报错看不出真因。
+      - name: 确认 npm CLI 支持 trusted publishing
+        run: |
+          version=$(npm --version)
+          echo "npm $version"
+          node -e "const [major, minor] = '$version'.split('.').map(Number);
+          if (major < 11 || (major === 11 && minor < 5)) {
+            console.error('npm $version 太旧：trusted publishing 要求 11.5.1+');
+            process.exit(1);
+          }"
+
+      # tag 与 package.json 不一致时 npm 会拒绝同号覆盖，而那个报错发生在认证之后，
+      # 看起来像是权限问题。所以先在这里挡掉。
+      - name: 核对 tag 与 package.json 版本
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME 与 package.json 的 $version 不一致" >&2
+            exit 1
+          fi
+          echo "准备发布 $version"
+
+      # 与主仓 CI 同一条装法：锁文件入库，冻结安装让「锁与 package.json 不一致」直接红。
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.22.0
+      # 刚发布的本仓自己的包（如 tailcat 平台包）会立刻进锁文件，而 pnpm 11 默认的
+      # 「新包冷却 minimumReleaseAge」供应链策略会把它们判成「太新」、拒绝冻结安装。
+      # 这是我们自己已发布的产物，装的时候直接关掉这道晾置策略（与插件自更新器同一口径）。
+      - run: pnpm install --frozen-lockfile
+        env:
+          PNPM_CONFIG_MINIMUM_RELEASE_AGE: '0'
+
+      # 发之前跑测试。跨仓对账那几组在单独检出里会自己跳过（它们要读主仓的 app/ 与
+      # 中转的 Rust 源码），宿主侧能钉的照旧钉住。
+      - run: npm test
+        env:
+          # CI 先用文件级串行压住假时钟/定时器用例的偶发失败；本地并行跑稳了再抬这里。
+          DSH_TEST_CONCURRENCY: '1'
+
+      # 面板产物是提交物：忘了重建就会发一个旧页面出去，而形状守卫只比形状不比新旧。
+      # 这里不重跑构建（产物要与源码一起提交），只确认它真的在包里。
+      - name: 确认关键产物在包内
+        run: |
+          npm pack --dry-run --json > /tmp/pack.json
+          node -e "const files = JSON.parse(require('fs').readFileSync('/tmp/pack.json', 'utf8'))[0].files.map((f) => f.path);
+          const must = ['host.js', 'lib/panel/index.html', 'dsh-mobile-credentials/lib/credentials.js'];
+          const missing = must.filter((p) => !files.includes(p));
+          if (missing.length) {
+            console.error('包里缺这些文件：' + missing.join(', '));
+            process.exit(1);
+          }
+          console.log('包内 ' + files.length + ' 个文件，关键产物齐全');"
+
+      # 不带 --provenance / --token：配置正确时 npm 自己走 OIDC 并附来源证明。
+      - name: 发布
+        run: npm publish
+
+      # 判据是「这个版本自己的文档在不在」，不是「npm view 报的 latest 是不是它」。
+      # `npm view` 会按注册表给的 max-age 复用本地那份包文档，发布刚结束的几分钟里它一直
+      # 回答上一版（2026-11-07 实测：0.5.23、0.5.24 两版都因此把成功的发布标成失败，各红
+      # 在最后一步）。直接问 /<包名>/<版本> 没有这层缓存，200 就是真的在；重试只为等注册表
+      # 同步，不替缓存兜底。
+      #
+      # **窗口按时间算，不按次数算**（2026-11-08 实测）：0.5.30 那次 `npm publish` 在
+      # 10:06 就成功了，而注册表上查到它已经是 10:09:52 —— 比当时「20 次 × 15 秒 = 5 分钟」
+      # 的窗口晚了一截，于是最后一步红、一条成功的发布被记成失败。次数写死时窗口跟着
+      # 重试间隔走，改间隔就会悄悄改窗口；现在只写一个截止时间，间隔管等待粒度。
+      #
+      # **45 分钟是照 npm 的自动审核留的**（2026-12-16 实测 0.5.196）：npm 现在把新版本
+      # 放进 automated review，期间 Versions 页显示 Validating，`npm view` / 版本文档 /
+      # tarball 全是 404，审核自己结束、无需人工，观测到约 30 分钟、个例更久。15 分钟窗口
+      # 比审核还短，于是每次发版都被记成失败（发布其实成功了）。45 分钟覆盖这段时长，
+      # 正常几十秒就退出，只有上游真慢才耗满。
+      # 审核期间**绝不重发**：同一版本第二次 publish 会 E409「cannot publish over previously
+      # published version」，等它自己过审才是正路。
+      - name: 核对注册表版本
+        run: |
+          want=$(node -p "require('./package.json').version")
+          start=$(date +%s)
+          deadline=$(( start + 2700 ))
+          attempt=0
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            attempt=$((attempt + 1))
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/dsh-mobile-plugin/$want?t=$(date +%s)")
+            if [ "$code" = "200" ]; then
+              echo "注册表已有 $want（查了 $attempt 次，用时 $(( $(date +%s) - start )) 秒）"
+              exit 0
+            fi
+            echo "第 $attempt 次：registry.npmjs.org/dsh-mobile-plugin/$want 回 $code，等 15 秒再查"
+            sleep 15
+          done
+          echo "::error::45 分钟内注册表上仍取不到 $want（最后回 $code，共查 $attempt 次，用时 $(( $(date +%s) - start )) 秒）" >&2
+          echo "发布命令已成功，版本很可能卡在 npm 的自动审核（Automated review）。" >&2
+          echo "打开 https://www.npmjs.com/package/dsh-mobile-plugin?activeTab=versions 看 $want 是否显示 Validating：" >&2
+          echo "  · 显示 Validating —— 审核会自己结束、无需人工。等它变成可装后重跑这条失败的 job 即可，脚本会跳过已发的版本。" >&2
+          echo "  · 没有显示这个版本 —— 查 npm 状态页后重跑，不要重新 publish 同一版本（会 E409 冲突）。" >&2
+          exit 1

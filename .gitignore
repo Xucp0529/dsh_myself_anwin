@@ -1,0 +1,12 @@
+﻿# local tool caches / build outputs
+.gradle/
+.gradle-user/
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/captures/
+.kotlin/
+.superpowers/
+.tools/

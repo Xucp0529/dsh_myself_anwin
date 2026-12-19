@@ -1,0 +1,139 @@
+// 2026-12-15：一键搭建同一失败的状态字样变化不得换 requestId，否则宿主去重失效、重复打扰。
+// 2026-12-18：进度通知不占 setup 的 notice 格；真失败仍然写，避免退回上一步后旧文案留在那一格。
+// 2026-12-19：六步全 done 的成功收尾要清掉 setup 里上一轮失败留下的 notice/noticeAt，done 不再带失败文案。
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const PAGE_ERROR = '第八步自动化更新（已完成 2/6 步，状态 error）：第 3 步「创建云服务器」失败：订单状态 invalid，付款未完成。详情里的 IP / 订单号只用于修复，不要复述进对话或反馈。';
+const PAGE_RUNNING = PAGE_ERROR.replace('状态 error', '状态 running');
+const PAGE_OTHER_ERROR = PAGE_ERROR.replace('订单状态 invalid', '订单状态 expired');
+const PAGE_OTHER_STEP = PAGE_ERROR.replace('第 3 步「创建云服务器」', '第 4 步「绑定公网 IP 与端口」');
+const PAGE_STUCK = '第八步自动化卡住（已完成 2/6 步，状态 error），请看一眼。';
+const PAGE_STUCK_RUNNING = PAGE_STUCK.replace('状态 error', '状态 running');
+const MANUAL = '请 AI 看一下第八步：当前状态 error，2/6 步完成。第 3 步「创建云服务器」失败：镜像 sha512 校验失败';
+const MANUAL_RUNNING = MANUAL.replace('当前状态 error', '当前状态 running');
+
+async function ids() {
+  const { noticeRequestId: notifyId } = await import('../lib/agent/setup-notify.js');
+  const { noticeRequestId: deployId } = await import('../lib/agent/setup-deploy.js');
+  return { notifyId, deployId };
+}
+
+test('同一段失败的状态字样 error→running 不换 requestId，宿主按 requestId 只投递一次', async () => {
+  const { notifyId, deployId } = await ids();
+  assert.equal(notifyId(PAGE_RUNNING), notifyId(PAGE_ERROR));
+  assert.equal(deployId(PAGE_RUNNING), deployId(PAGE_ERROR));
+  const seen = new Set([
+    notifyId(PAGE_ERROR), deployId(PAGE_ERROR),
+    notifyId(PAGE_RUNNING), deployId(PAGE_RUNNING),
+  ]);
+  assert.equal(seen.size, 1, '页面补发与兜底口补发必须共用一个去重键');
+});
+
+test('卡住与手动呼救模板也不因状态字样变化换 requestId，两个通知口一致', async () => {
+  const { notifyId, deployId } = await ids();
+  for (const [before, after] of [[PAGE_STUCK, PAGE_STUCK_RUNNING], [MANUAL, MANUAL_RUNNING]]) {
+    assert.equal(notifyId(after), notifyId(before));
+    assert.equal(deployId(after), deployId(before));
+  }
+});
+
+test('不同错误、不同步骤仍各有 requestId，状态归一不会把它们误合并', async () => {
+  const { notifyId, deployId } = await ids();
+  const otherIds = [
+    notifyId(PAGE_OTHER_ERROR), deployId(PAGE_OTHER_ERROR),
+    notifyId(PAGE_OTHER_STEP), deployId(PAGE_OTHER_STEP),
+  ];
+  const baseIds = [notifyId(PAGE_ERROR), deployId(PAGE_ERROR)];
+  assert.equal(new Set([...baseIds, ...otherIds]).size, 3, '同一脚本步的两种错误、同错误的两个步骤都要分别通知（两个通知口共用同一键）');
+});
+
+test('页面重试时正文固定取 state.notice，不以 error→notice 切换制造新错误正文', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'React', 'src', 'components', 'AISetupPage.tsx'), 'utf8');
+  assert.match(page, /const detail = deployState\.notice \|\| deployState\.error/);
+  assert.doesNotMatch(page, /\$\{deployState\.error \|\| deployState\.notice\}/);
+});
+
+async function mountDeploy(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-setup-progress-'));
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  let handler = null;
+  let body = {};
+  let sent = null;
+  const { registerAgentDeployRoutes } = await import('../lib/agent/setup-deploy.js');
+  registerAgentDeployRoutes({
+    registerRoute: (entry) => { handler = entry.handler; },
+    localOnly: (_methods, fn) => fn,
+    sendJson: (_res, status, payload) => { sent = { status, payload }; },
+    ctx: {},
+  });
+  const setup = () => {
+    try { return JSON.parse(fs.readFileSync(path.join(home, 'mobile-setup-state.json'), 'utf8')); }
+    catch (error) {
+      if (error && error.code === 'ENOENT') return {};
+      throw error;
+    }
+  };
+  return {
+    post: async (next) => {
+      body = next;
+      sent = null;
+      // 协议 v2 已解好信封的那条路径：路由直接读 req.body，不再碰请求流。
+      await handler({ method: 'POST', body }, {});
+      return sent;
+    },
+    setup,
+  };
+}
+
+test('进度通知只发消息，不写 setup 的 notice 格（那一格只留给失败原因）', async (t) => {
+  const { post, setup } = await mountDeploy(t);
+  fs.writeFileSync(path.join(process.env.DSH_HOME, 'mobile-setup-state.json'), JSON.stringify({ step: 7 }));
+  const res = await post({ action: 'progress', step: 7, label: '付款或充值' });
+  assert.equal(res.status, 200);
+  assert.equal(setup().notice, undefined, '进度不能占失败通知那一格');
+  assert.equal(setup().noticeAt, undefined, '进度不能写 noticeAt');
+});
+
+test('真失败仍写 setup 的 notice 格，退回上一步的清理不会把失败原因一起丢掉', async (t) => {
+  const { post, setup } = await mountDeploy(t);
+  const notice = '第 3 步「创建云服务器」失败：镜像 sha512 校验失败';
+  const res = await post({ action: 'notify', notice, manual: true });
+  assert.equal(res.status, 200);
+  assert.equal(setup().notice, notice, '失败原因必须落盘给 AI 读');
+});
+
+test('六步全 done 的成功收尾清掉失败留下的 setup notice/noticeAt，done 与其余字段保留', async (t) => {
+  await mountDeploy(t);
+  const mod = await import('../lib/agent/setup-deploy.js');
+  const home = process.env.DSH_HOME;
+  fs.writeFileSync(path.join(home, 'mobile-setup-state.json'), JSON.stringify({
+    step: 8, region: 'cn-chengdu', billing: 'subscription', serverIp: '1.2.3.4',
+    notice: '写回 fetch failed', noticeAt: 1700000000000,
+  }));
+  fs.writeFileSync(path.join(home, 'mobile-deploy-state.json'), JSON.stringify({
+    status: 'idle', step: 5,
+    steps: mod.STEPS.map((s) => ({ id: s.id, label: s.label, status: 'done' })),
+    error: '', notice: '', updatedAt: Date.now(), generation: 1,
+  }));
+
+  await mod.runNext();
+
+  const saved = JSON.parse(fs.readFileSync(path.join(home, 'mobile-setup-state.json'), 'utf8'));
+  assert.equal(saved.done, true, '成功收尾必须置 done');
+  assert.equal(saved.notice, undefined, '失败文案不能留在 done 状态里');
+  assert.equal(saved.noticeAt, undefined);
+  assert.equal(saved.serverIp, '1.2.3.4', '其余字段照旧保留');
+  assert.equal(saved.region, 'cn-chengdu');
+});
