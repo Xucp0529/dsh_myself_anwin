@@ -17,7 +17,7 @@
 - 按用户要求**自己对着上游契约做一个**：独立 Node.js ESM 实现，零第三方运行依赖；**没有修改、引用或裁剪上游快照**。
 - 已完成协议 v2 配对握手、每设备凭据（只存哈希）、加密请求/响应信封、±5 分钟时钟窗、非 GET 重放防护、私有 IP 校验与仅私网 IPv4 监听、端口自动换口/固定端口失败、票据配对后轮换、配对失败限流。
 - 当前路由只有 `health`、`pair`、`status`、`ping`、`device-credential/revoke`；**还没接入 DSH 会话/审批/文件/工作区等业务能力，也没有 PC 面板、二维码渲染、mDNS 发现或防火墙自动化**。
-- **58 项 Node 测试全部通过**：向量、存储、守卫、HTTP 完整配对闭环、端口冲突、CLI、无出站源码扫描。详见 [host/README.md](host/README.md)。
+- **63 项 Node 测试全部通过**：向量、存储、守卫、HTTP 完整配对闭环、端口冲突、票据轮换失败 fail-closed、启停竞态、CLI、无出站源码扫描。详见 [host/README.md](host/README.md)。
 - 尚未在真实 DSH profile 或小米 15 真机上联调。
 
 上游参考 `dsh-mobile-plugin-app-v0.5.201/` 保持 **0.5.206** 快照原样；它仍默认开启公用中转保底、监听 `0.0.0.0`/`::`，**不得当作 LAN-only 成品使用**。
@@ -51,7 +51,7 @@ cd D:\project2\pc_shouji_contact\android
 # 独立 LAN-only 宿主（从仓库根目录，Node >= 22）
 cd D:\project2\pc_shouji_contact
 node --test --test-concurrency=1 host/test/*.test.js
-node host/bin/dsh-lan-host.js init --address <本机私网 IPv4> --port 51887
+node host/bin/dsh-lan-host.js init --address 192.168.0.101 --port 51887
 node host/bin/dsh-lan-host.js run
 ```
 

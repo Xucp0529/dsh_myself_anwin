@@ -87,7 +87,7 @@
 **Interfaces:**
 - `createLanHttpServer({instanceId,name,currentTicket,rotateTicket,devices,replay,now,bindAddress,port,fixed,retryDelays,version,throttle,logger}) -> {start(),stop(),port(),url(),address()}`；`start()` 自动重试/换口并调用 `onPortChanged(actualPort)`（或返回实际端口由 host 保存）。
 - `createLanHost({dataDir?,now?,hostname?,randomBytes?,networkInterfaces?,allowLoopbackForTests?,bindAddressOverride?,portOverride?,retryDelays?,logger?}) -> {start(),stop(),status(),pairing(),candidates(),config,devices}`；`status()` 至少 `{state:'stopped'|'needs-address'|'error'|'listening', address, port, url, instanceId, name, error}`。
-- 路由：`GET /api/mobile/v1/health`（明文 `{ok:true,service:'dsh-mobile-plugin',implementation:'dsh-lan-host',instanceId,apiVersion:1}`）、`POST /api/mobile/v1/pair` 与别名 `/__lan_pair`（sealed v2 握手；旧形状 400 对应 code；成功后轮换票据；429 限流）、`GET /api/mobile/v1/status`（guarded，返回 LAN-only 最小状态）、`POST /api/mobile/v1/device-credential/revoke`（guarded，吊销当前设备）、其余 404 明文 `{ok:false,error:{code:'not-found'}}`。不暴露任何公网配置/中转/远程路由。
+- 路由：`GET /api/mobile/v1/health`（明文 `{ok:true,service:'dsh-mobile-plugin',implementation:'dsh-lan-host',instanceId,apiVersion:'1'}`）、`POST /api/mobile/v1/pair` 与别名 `/__lan_pair`（sealed v2 握手；旧形状 400 对应 code；成功后轮换票据；429 限流）、`GET /api/mobile/v1/status`（guarded，返回 LAN-only 最小状态）、`POST /api/mobile/v1/device-credential/revoke`（guarded，吊销当前设备）、其余 404 明文 `{ok:false,error:{code:'not-found'}}`。不暴露任何公网配置/中转/远程路由。
 
 - [x] 先写集成测试（用内置 `http.request` 直连回环测试口，不使用任何外部网络）：health 明文；完整客户端配对 → 解封拿到 token/cookie/deviceId/credentialExpiresAt/lanUrls → 原票据二次配对 401；旧 proto / 无 sealed code 正确；非法 JSON/错误 sealed 401；body 超限 413；`status` 未带凭据 401 unauthorized，被吊销后 401 device-revoked；v2 加密 status 200 且响应用 down key 按请求 AAD 解开；POST revoke 后凭据立即失效；POST 重放 409。端口占用测试：占用首选端口 → 自动换口且配置写回新端口；`lanPortFixed=true` → state=error 且不换口。无地址 → state=needs-address 不监听；公网/回环地址（无测试开关）→ state=error 不监听。
 - [x] 实现并跑全套测试；`host/` 源码/依赖扫描测试：`package.json` 无 dependencies/devDependencies，`host/lib` 无出站 HTTP/WebSocket 客户端、无外部 URL、无 relay/tunnel/p2p 模块名。提交：`feat(host): add private-address HTTP server, pairing and minimal guarded API`。
@@ -100,10 +100,18 @@
 
 - [x] 测试：mock ctx 捕获 effect 清理函数，确保 start/stop 可调用、不抛；CLI init 在临时 `DSH_LAN_HOST_HOME` 下生成配置且拒绝公网地址。
 - [x] 写 `host/README.md`（当前能力/未实现项、配置目录、CLI 用法、安全边界、与官方插件冲突提示）；更新根 `README.md` 当前状态与地图，不改写设计文档与上游快照。
-- [ ] 最终验证：`npm test --prefix host`（全部通过并记录数量）→ `git status` 干净；fresh reviewer 审查 `main..HEAD`；无 Critical/Important 后收尾提交。若有 Minor 与 scope rulings 记录进最终回复与 `docs/superpowers/reviews/`。
+- [x] 最终验证：`npm test --prefix host`（全部通过并记录数量）→ `git status` 干净；fresh reviewer 审查 `main..HEAD`；无 Critical/Important 后收尾提交。若有 Minor 与 scope rulings 记录进最终回复与 `docs/superpowers/reviews/`。
 
 ## 收尾核对
 
 - [x] 上游快照未改（`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201` 为空）；Android `:protocol:test` 仍 21 项通过（路径未变）。
 - [x] `host/` 无任何第三方运行依赖、无出站客户端代码、无公网线路；只有显式私网 IPv4 监听。
-- [ ] 新提交全部在 `phase1/host-lan-core` 分支；完成后征询是否合并 main。
+- [x] 新提交全部在 `phase1/host-lan-core` 分支；完成后征询是否合并 main。
+
+### 完成记录（2026-12-20）
+
+- fresh reviewer（`host-reviewer`，范围 `675daf3..1b7bd74`）初评 **With fixes**：2 个 Important（票据轮换落盘失败仍回 200；start/stop 并发/取消会泄漏监听）。另把两条 Minor 按方案约束重判为 Important 并修复：Cordis 配置暴露测试用回环/覆盖开关；损坏配置会让 `apply` 抛出而不是只记日志。
+- 修复均先写复现测试并看到 RED，再实现到 GREEN（详见 [review record](../reviews/2026-12-20-host-lan-core.md)）：配对改为在签发凭据/回 200 之前先持久化轮换票据，失败回 500 且不签发凭据；`createLanHost` 加 single-flight 与 lifecycle epoch，`stop()` 等待/取消挂起启动；`apply` 只从配置读取 `dataDir`，测试注入走显式第三参数；初始化异常被捕获并返回 error 状态宿主。
+- 最终验证：`node --test --test-concurrency=1 host/test/*.test.js` 与 `npm.cmd test --prefix host` 均 **63 tests / 63 pass / 0 fail**（不带 `--test-force-exit` 正常退出，证明无服务器句柄泄漏）；Android `:protocol:test` 仍 21 项通过；`git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201` 为空。真实私网地址 `192.168.0.101` 临时端口 smoke 改后仍返回 health 200（进程已停止，临时配置已删）。
+- 其它评审 Minor 与 scope rulings 记录在 review record 与本轮最终回复，未做二轮复审。
+- 仍待真实 DSH profile 集成与真机验证；未合并 main（见最终回复）。

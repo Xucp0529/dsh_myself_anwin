@@ -20,11 +20,13 @@ node host/bin/dsh-lan-host.js run
 
 - 配置目录默认 `~/.dsh/lan-host/`；设置 `DSH_HOME` 时是 `$DSH_HOME/lan-host/`；`DSH_LAN_HOST_HOME` 可覆盖（测试用它隔离真实数据）。
 - 目录内有 `config.json`（实例号、电脑名、绑定地址、端口、一次性配对票据）和 `devices.json`（设备记录，只存 token 的 SHA-256 与验签必需的 `deviceKey`）。写入使用同目录临时文件 + rename，权限尽力设 0600。
-- 首次使用 `init` 会自动生成 8 位实例号与 32 字节随机配对票据。配对成功后票据立即轮换，旧二维码/旧载荷不能再次配对。
+- 首次使用 `init` 会自动生成 8 位实例号与 32 字节随机配对票据。配对成功后票据立即轮换，旧二维码/旧载荷不能再次配对。轮换（新票据落盘）发生在签发凭据和回 200 之前；落盘失败会回 500、不签发任何凭据，绝不把已返回成功的旧票据留在可用状态。
 - `run` 当前只打印配对载荷 JSON（`{v:1,type:"dsh-lan-host",name,instanceId,ticket,urls,...}`），**尚未生成二维码图片**；后续 PC 面板/安卓扫码会消费同一形状。
 - 要停掉前台宿主按 Ctrl+C。尚未做 Windows 服务、防火墙自动配置、开机自启。
 
-也可以作为 Cordis 插件加载：`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，入口导出 `name='dsh-lan-host'`、`inject=[]`、`apply(ctx, config?)`。`apply` 用 `ctx.effect` 启动/停止宿主，启动失败只写日志不崩宿主。**尚未在真实 DSH profile 中集成验证**（只用 mock ctx 测过生命周期）；也**不要同时启用官方 `dsh-mobile-plugin`**，两者会争用同一组配对入口。
+也可以作为 Cordis 插件加载：`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`，入口导出 `name='dsh-lan-host'`、`inject=[]`、`apply(ctx, config?)`。`apply` 用 `ctx.effect` 启动/停止宿主；`apply` 会捕获初始化异常（例如损坏的配置/凭据文件），只写日志并返回 `state:"error"` 的失效宿主对象，不从入口抛出。插件配置**只接受 `dataDir` 一个键**；`allowLoopbackForTests`、`bindAddressOverride`、`portOverride` 等测试注入不能通过 Cordis 配置打开。**尚未在真实 DSH profile 中集成验证**（只用 mock ctx 测过生命周期）；也**不要同时启用官方 `dsh-mobile-plugin`**，两者会争用同一组配对入口。
+
+本包的配置仓/凭据仓按**单宿主进程**设计（文件整体原子替换，但没有跨进程锁或读-改-写合并）。宿主运行期间不要用 CLI `init` 改地址/端口，也不要同时运行第二个宿主实例；需要改地址时先停宿主，改完再启动。同一时刻多次 `start()` 会复用同一个启动任务；在启动/重试尚未完成时 `stop()` 会取消并等待它清理完监听。
 
 ## 已实现的路由
 
@@ -88,6 +90,6 @@ node --test --test-concurrency=1 host/test/*.test.js
 # 或在 host/ 目录：npm test
 ```
 
-当前 58 项测试全部通过；覆盖上游 `e2ee-vectors.json` 的逐字节校验、严格编码、私网校验、配置/凭据损坏拒绝、Token 哈希落盘、配对→加密 status→ping→revoke 完整闭环、错误码、时钟偏差、重放、端口占用换口与固定端口失败、CLI init/run 拒绝路径，以及“零第三方依赖 + 无出站客户端/公网线路模块”的源码扫描。Android `:protocol:test` 的 21 项向量测试不变。
+当前 63 项测试全部通过；覆盖上游 `e2ee-vectors.json` 的逐字节校验、严格编码、私网校验、配置/凭据损坏拒绝、Token 哈希落盘、配对→加密 status→ping→revoke 完整闭环、错误码、时钟偏差、重放、端口占用换口与固定端口失败、票据落盘失败 fail-closed、并发/取消启动生命周期、CLI init/run 拒绝路径，以及“零第三方依赖 + 无出站客户端/公网线路模块”的源码扫描。Android `:protocol:test` 的 21 项向量测试不变。
 
 设计依据与取舍见 [方案 v5](../docs/安卓-PC局域网远程DSH方案.md) 与 [阶段 1A 计划](../docs/superpowers/plans/2026-12-20-host-lan-core.md)。

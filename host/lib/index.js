@@ -7,9 +7,38 @@ import { createLanHost } from './host.js';
 export const name = 'dsh-lan-host';
 export const inject = [];
 
-export function apply(ctx, config = {}) {
-  const logger = config.logger ?? ctx?.logger ?? console;
-  const host = createLanHost({ ...config, logger });
+// Only these keys are accepted from Cordis configuration. Test-only escape
+// hatches (loopback, address/port overrides) can only be injected via the
+// explicit internal argument used by tests, never via plugin configuration.
+const CONFIG_KEYS = ['dataDir'];
+
+export function apply(ctx, config = {}, internal = undefined) {
+  const logger = internal?.logger ?? ctx?.logger ?? console;
+  const options = {};
+  for (const key of CONFIG_KEYS) {
+    if (config && Object.prototype.hasOwnProperty.call(config, key) && config[key] !== undefined) options[key] = config[key];
+  }
+
+  let host;
+  try {
+    host = createLanHost({ ...options, ...(internal || {}), logger });
+  } catch (error) {
+    const message = error?.message || String(error);
+    logger.warn?.(`${name}: cannot initialize host: ${message}`);
+    const statusView = () => ({
+      state: 'error', address: null, port: null, url: null,
+      instanceId: null, name: null, error: message,
+    });
+    return {
+      start: async () => statusView(),
+      stop: async () => ({ ...statusView(), state: 'stopped', error: null }),
+      status: statusView,
+      pairing: () => null,
+      candidates: () => [],
+      config: null,
+      devices: null,
+    };
+  }
   let disposed = false;
 
   function report(status) {

@@ -48,6 +48,8 @@ export function createLanHost({
   let error = null;
   let boundAddress = null;
   let boundPort = null;
+  let lifecycle = 0;
+  let startPromise = null;
 
   function status() {
     const cfg = config.get();
@@ -81,8 +83,7 @@ export function createLanHost({
     return listLanCandidates(interfaces());
   }
 
-  async function start() {
-    if (server) return status();
+  async function runStart(ticket) {
     const cfg = config.get();
     const candidate = bindAddressOverride ?? cfg.lanBindAddress;
     if (!candidate) {
@@ -115,9 +116,9 @@ export function createLanHost({
           const current = config.get();
           return { instanceId: current.instanceId, ticket: current.pairingTicket };
         },
-        onPaired: () => {
-          config.rotateTicket(now());
-        },
+        // Consume the one-time ticket (in memory AND on disk) before the
+        // credential is issued. A failed persist throws and fails the pairing.
+        consumeTicket: () => { config.rotateTicket(now()); },
         devices,
         replay,
         throttle,
@@ -138,6 +139,15 @@ export function createLanHost({
         logger,
       });
       const info = await created.start();
+      if (ticket !== lifecycle) {
+        // stop() was requested while listening was in progress: this start is stale.
+        try { await created.stop(); } catch { /* already gone */ }
+        state = 'stopped';
+        error = null;
+        boundAddress = null;
+        boundPort = null;
+        return status();
+      }
       server = created;
       boundAddress = address;
       boundPort = info.port;
@@ -146,6 +156,13 @@ export function createLanHost({
       return status();
     } catch (startError) {
       try { await created?.stop?.(); } catch { /* already closed */ }
+      if (ticket !== lifecycle) {
+        state = 'stopped';
+        error = null;
+        boundAddress = null;
+        boundPort = null;
+        return status();
+      }
       state = 'error';
       error = startError?.message || String(startError);
       boundAddress = null;
@@ -154,7 +171,33 @@ export function createLanHost({
     }
   }
 
+  function start() {
+    if (server) return Promise.resolve(status());
+    if (startPromise) return startPromise;
+    const ticket = ++lifecycle;
+    const promise = runStart(ticket)
+      .catch((unexpected) => {
+        state = 'error';
+        error = unexpected?.message || String(unexpected);
+        boundAddress = null;
+        boundPort = null;
+        return status();
+      })
+      .finally(() => {
+        if (startPromise === promise) startPromise = null;
+      });
+    startPromise = promise;
+    return promise;
+  }
+
   async function stop() {
+    // Invalidate any start still waiting on bind/retry; await it so its
+    // listener is closed before stop() reports success.
+    lifecycle += 1;
+    const pending = startPromise;
+    if (pending) {
+      try { await pending; } catch { /* runStart records its own errors */ }
+    }
     const current = server;
     server = null;
     if (current) {

@@ -128,6 +128,7 @@ export function createLanHttpServer({
   name,
   version = '0.1.0',
   getPairing,
+  consumeTicket,
   onPaired = () => {},
   devices,
   replay,
@@ -142,7 +143,9 @@ export function createLanHttpServer({
 } = {}) {
   if (!instanceId || !name) throw new TypeError('instanceId and name are required');
   if (typeof bindAddress !== 'string' || !bindAddress) throw new TypeError('bindAddress is required');
-  if (typeof getPairing !== 'function' || !devices || !replay || !throttle) throw new TypeError('pairing/devices/replay/throttle are required');
+  if (typeof getPairing !== 'function' || typeof consumeTicket !== 'function' || !devices || !replay || !throttle) {
+    throw new TypeError('pairing/consumeTicket/devices/replay/throttle are required');
+  }
   if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) throw new TypeError('port must be an integer in 0..65535');
 
   let server = null;
@@ -214,6 +217,17 @@ export function createLanHttpServer({
       return;
     }
 
+    // Consume the one-time ticket (persist the new one) BEFORE issuing a
+    // credential or writing a success response. If rotation cannot be saved,
+    // fail closed: no credential is issued and the client sees a 500.
+    try {
+      consumeTicket();
+    } catch (error) {
+      logger.error?.(`dsh-lan-host: could not consume pairing ticket: ${error?.message || error}`);
+      sendJson(res, 500, { ok: false, error: 'internal error' });
+      return;
+    }
+
     let issued;
     try {
       issued = devices.issue({
@@ -257,7 +271,7 @@ export function createLanHttpServer({
     const sent = sendJson(res, 200, response);
     if (sent) {
       try { onPaired({ deviceId: issued.deviceId }); } catch (error) {
-        logger.warn?.(`dsh-lan-host: ticket rotation after pairing failed: ${error?.message || error}`);
+        logger.warn?.(`dsh-lan-host: post-pairing hook failed: ${error?.message || error}`);
       }
     }
   }
