@@ -26,7 +26,7 @@ internal class NodeHostFixture(private val dataDir: Path) : AutoCloseable {
             System.getProperty("dsh.repo.root")
                 ?: error("dsh.repo.root is not set; run through Gradle"),
         )
-        val helper = root.resolve("host/test/helpers/lan-host-for-test.mjs")
+        val helper = root.resolve("host/tooling/lan-host-fixture.mjs")
         require(Files.isRegularFile(helper)) { "missing Node host helper: $helper" }
         Files.createDirectories(dataDir)
 

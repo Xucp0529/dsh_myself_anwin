@@ -11,6 +11,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import com.dshmobile.lan.protocol.DshEncoding
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlin.math.abs
 
 class LanHostClientInteropTest {
@@ -116,5 +122,43 @@ class LanHostClientInteropTest {
         val error = assertThrows(DshApiException::class.java) { client.status(session) }
         assertEquals(401, error.status)
         assertEquals("device-revoked", error.code)
+    }
+
+    @Test
+    fun `ping encrypts a JSON body and accepts the same session twice`() {
+        val client = LanHostClient()
+        val session = client.pair(
+            PairingPayload.parse(host.pairingJson),
+            DeviceIdentity.generate(),
+        )
+        val payload = buildJsonObject {
+            put("文本", "你好，局域网")
+            put("n", 7)
+            putJsonArray("items") {
+                add(JsonPrimitive("a"))
+                add(JsonPrimitive(2))
+            }
+        }
+
+        val first = client.ping(session, payload)
+        val second = client.ping(session, payload)
+
+        assertEquals(true, first.getValue("pong").jsonPrimitive.content.toBooleanStrict())
+        assertEquals(payload, first.getValue("echo"))
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun `ping without a payload sends no body and echoes JSON null`() {
+        val client = LanHostClient()
+        val session = client.pair(
+            PairingPayload.parse(host.pairingJson),
+            DeviceIdentity.generate(),
+        )
+
+        val reply = client.ping(session)
+
+        assertEquals(true, reply.getValue("pong").jsonPrimitive.content.toBooleanStrict())
+        assertEquals(JsonNull, reply["echo"])
     }
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test-only bridge used by android/client's cross-language integration tests.
 // It binds loopback with an ephemeral port; production CLI code never does this.
-import { createLanHost } from '../../lib/host.js';
+import { createLanHost } from '../lib/host.js';
 
 const dataDir = process.argv[2];
 if (!dataDir) {

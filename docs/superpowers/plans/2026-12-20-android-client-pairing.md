@@ -37,7 +37,7 @@
 - Create: `android/client/src/main/kotlin/com/dshmobile/lan/client/JvmHttpTransport.kt`
 - Create: `android/client/src/main/kotlin/com/dshmobile/lan/client/DshModels.kt`
 - Create: `android/client/src/main/kotlin/com/dshmobile/lan/client/LanHostClient.kt`
-- Create: `host/test/helpers/lan-host-for-test.mjs`
+- Create: `host/tooling/lan-host-fixture.mjs`
 - Create: `android/client/src/test/kotlin/com/dshmobile/lan/client/PairingPayloadTest.kt`
 - Create: `android/client/src/test/kotlin/com/dshmobile/lan/client/NodeHostFixture.kt`
 - Create: `android/client/src/test/kotlin/com/dshmobile/lan/client/LanHostClientInteropTest.kt`
@@ -57,7 +57,7 @@ Add `kotlinx-serialization-json = "1.7.3"` / library alias `kotlinx-serializatio
 
 - [ ] **Step 2: Add Node host fixture and write failing payload/health tests**
 
-`host/test/helpers/lan-host-for-test.mjs` creates `createLanHost({ dataDir: process.argv[2], allowLoopbackForTests: true, bindAddressOverride: '127.0.0.1', portOverride: 0, retryDelays: [5, 5], logger: <silent> })`, starts it, and writes one JSON line `{baseUrl, instanceId, pairing}` where `pairing` is `host.pairing()`. Stop on SIGINT/SIGTERM. It is test-only and never imported by production code.
+`host/tooling/lan-host-fixture.mjs` creates `createLanHost({ dataDir: process.argv[2], allowLoopbackForTests: true, bindAddressOverride: '127.0.0.1', portOverride: 0, retryDelays: [5, 5], logger: <silent> })`, starts it, and writes one JSON line `{baseUrl, instanceId, pairing}` where `pairing` is `host.pairing()`. Stop on SIGINT/SIGTERM. It is test-only and never imported by production code. It uses a name without `test` and lives outside `host/test/`, because Node's default discovery matches `*-test.mjs` and `test/**/*.mjs` and would execute the helper as a test.
 
 `NodeHostFixture` spawns `node` + helper with a JUnit `TemporaryFolder`, parses the first JSON line with a timeout, and destroys/waits for the process in `close()`.
 
@@ -196,4 +196,3 @@ Update `android/README.md` with client module status, test command, Android clea
 - [ ] **Step 4: Commit**
 
 Commit docs and ping as `feat(android): add encrypted ping and document client integration`. Do not push or merge until final review.
-

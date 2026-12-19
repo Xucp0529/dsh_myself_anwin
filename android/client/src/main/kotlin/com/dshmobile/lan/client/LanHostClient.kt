@@ -5,6 +5,7 @@ import com.dshmobile.lan.protocol.ProtocolV2
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -172,6 +173,19 @@ class LanHostClient(
         if (root.boolField("ok") != true) throw DshProtocolException("吊销响应失败")
         return root.boolField("revoked")
             ?: throw DshProtocolException("吊销响应缺少 revoked")
+    }
+
+    fun ping(session: DshSession, payload: JsonElement = JsonNull): JsonObject {
+        val reply = guarded(
+            session,
+            "POST",
+            "$API_BASE/ping",
+            if (payload is JsonNull) null else payload,
+        )
+        if (reply.boolField("ok") != true || reply.boolField("pong") != true) {
+            throw DshProtocolException("ping 响应无效")
+        }
+        return reply
     }
 
     /**

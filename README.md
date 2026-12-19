@@ -6,12 +6,13 @@
 
 ## 当前状态（2026-12-20）
 
-设计已定稿为 [方案 v5](docs/安卓-PC局域网远程DSH方案.md)。已完成 **阶段 0A**（Android 协议内核 + Compose 骨架）和 **阶段 1A**（独立 LAN-only 宿主内核）。
+设计已定稿为 [方案 v5](docs/安卓-PC局域网远程DSH方案.md)。已完成 **阶段 0A**（Android 协议内核 + Compose 骨架）、**阶段 1A**（独立 LAN-only 宿主内核）和 **阶段 1B**（Android 客户端网络与配对库）。
 
 **Android（`android/`）**
 - Gradle 多模块工程（Kotlin 2.0.21 / AGP 8.6.1 / Gradle 8.8 / JDK 17）。
 - `android/protocol/`：纯 Kotlin 的协议 v2 内核（HKDF-SHA256、AES-256-GCM、AAD、规范串、HMAC-SHA256），**21 个 JUnit 测试通过**，逐字节对上上游 `test/e2ee-vectors.json`。
-- `android/app/`：Compose 占位外壳，`:app:assembleDebug` 构建成功，产出 `android/app/build/outputs/apk/debug/app-debug.apk`（约 9.0 MB，仅 debug 签名）。尚无网络层/扫码/业务界面，未申请 `INTERNET` 权限。
+- `android/client/`：Kotlin/JVM 网络与配对库，解析二维码载荷、公开 health、v2 密封配对、加密状态/POST、吊销；**11 个 JUnit 测试通过**，其中 7 个会启动真实 Node 宿主进程并以回环临时端口验证跨语言互通。依赖仅 `protocol` 与 `kotlinx-serialization-json`，网络实现为不跟随重定向的 `HttpURLConnection`。
+- `android/app/`：Compose 占位外壳，已依赖 `:client` 但仍未接线；`:app:assembleDebug` 构建成功，产出 `android/app/build/outputs/apk/debug/app-debug.apk`（仅 debug 签名）。尚无扫码/凭据持久化/业务界面，未申请 `INTERNET` 权限，也未开启明文 HTTP。
 
 **独立宿主（`host/`，包名 `dsh-lan-host`）**
 - 按用户要求**自己对着上游契约做一个**：独立 Node.js ESM 实现，零第三方运行依赖；**没有修改、引用或裁剪上游快照**。
@@ -29,10 +30,11 @@
 | [docs/安卓-PC局域网远程DSH方案.md](docs/安卓-PC局域网远程DSH方案.md) | 已确认的需求/设计基线 v5（G1 + T1 + U-A + N2 + S1，Windows，Kotlin + Compose，首期 P0+P1） |
 | [docs/superpowers/plans/2026-12-20-android-protocol-core.md](docs/superpowers/plans/2026-12-20-android-protocol-core.md) | 阶段 0A 实施计划与完成记录 |
 | [docs/superpowers/plans/2026-12-20-host-lan-core.md](docs/superpowers/plans/2026-12-20-host-lan-core.md) | 阶段 1A 独立宿主内核实施计划 |
+| [docs/superpowers/plans/2026-12-20-android-client-pairing.md](docs/superpowers/plans/2026-12-20-android-client-pairing.md) | 阶段 1B Android 客户端网络与配对闭环实施计划 |
 | [host/README.md](host/README.md) | 独立 LAN-only 宿主的用法、已实现路由、边界与未完成项 |
 | `host/` | 独立 `dsh-lan-host` 包（`lib/` + `bin/` + `test/`），不依赖上游源码 |
 | [android/README.md](android/README.md) | Android 工程说明、工具链、构建/测试命令、边界 |
-| `android/protocol/`、`android/app/` | 协议 v2 Kotlin 库、Compose 占位外壳 |
+| `android/protocol/`、`android/client/`、`android/app/` | 协议 v2 Kotlin 库、网络/配对客户端库、Compose 占位外壳 |
 | `dsh-mobile-plugin-app-v0.5.201/` | 上游 PC 宿主插件**只读参考快照**（0.5.206，非 Android 源码） |
 | [dsh-mobile-plugin-app-v0.5.201/docs/mobile-api-contract.md](dsh-mobile-plugin-app-v0.5.201/docs/mobile-api-contract.md) | 移动端接口契约（协议 v2） |
 | [dsh-mobile-plugin-app-v0.5.201/test/e2ee-vectors.json](dsh-mobile-plugin-app-v0.5.201/test/e2ee-vectors.json) | 跨端字节级测试向量（hex 存盘、线上 base64/base64url） |
@@ -40,12 +42,12 @@
 ## 快速验证
 
 ```powershell
-# Android 协议库 + 占位 APK
+# Android 协议库 + 客户端互通测试 + 占位 APK
 $env:JAVA_HOME = 'C:\Program Files\BellSoft\LibericaJDK-17'
 $env:ANDROID_HOME = 'D:\Android\sdk'
 $env:GRADLE_USER_HOME = 'D:\gradle-home'
 cd D:\project2\pc_shouji_contact\android
-.\gradlew.bat :protocol:test
+.\gradlew.bat :protocol:test :client:test
 .\gradlew.bat :app:assembleDebug
 
 # 独立 LAN-only 宿主（从仓库根目录，Node >= 22）
@@ -69,4 +71,4 @@ node host/bin/dsh-lan-host.js run
 
 1. **把独立宿主接入 DSH 业务层**：用 DSH 宿主能力实现首期 P0 端点（会话列表/消息/发送/流式、审批/提问），补真实 Cordis 集成与前端契约。
 2. **PC 管理面板/二维码**：配对载荷渲染二维码、设备列表与撤销、地址选择/端口状态、自检。
-3. **Android 网络与配对闭环**：Wi-Fi 绑定、局域网候选/手动地址、扫码、v2 配对、凭据存储、请求信封、时钟与重放；再进入 P0 会话与审批界面。
+3. **Android App 接入客户端库**：扫码/手动地址、Android Keystore 凭据持久化、Wi-Fi 绑定、请求时钟/错误界面；再进入 P0 会话与审批界面。
