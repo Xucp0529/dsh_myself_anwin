@@ -2,12 +2,14 @@ package com.dshmobile.lan.client
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.util.Locale
 
 /**
  * Small dependency-free transport that works on JDK 17 and Android API 26.
- * Redirects are never followed: credentials and tickets must not move hosts.
+ * Redirects are never followed and the platform proxy selector is bypassed:
+ * credentials and tickets must only travel directly to the paired LAN host.
  */
 class JvmHttpTransport(
     private val connectTimeoutMs: Int = 5_000,
@@ -19,7 +21,7 @@ class JvmHttpTransport(
         headers: Map<String, String>,
         body: ByteArray?,
     ): HttpResult {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.instanceFollowRedirects = false

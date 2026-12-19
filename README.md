@@ -11,7 +11,7 @@
 **Android（`android/`）**
 - Gradle 多模块工程（Kotlin 2.0.21 / AGP 8.6.1 / Gradle 8.8 / JDK 17）。
 - `android/protocol/`：纯 Kotlin 的协议 v2 内核（HKDF-SHA256、AES-256-GCM、AAD、规范串、HMAC-SHA256），**21 个 JUnit 测试通过**，逐字节对上上游 `test/e2ee-vectors.json`。
-- `android/client/`：Kotlin/JVM 网络与配对库，解析二维码载荷、公开 health、v2 密封配对、加密状态/POST、吊销；**11 个 JUnit 测试通过**，其中 7 个会启动真实 Node 宿主进程并以回环临时端口验证跨语言互通。依赖仅 `protocol` 与 `kotlinx-serialization-json`，网络实现为不跟随重定向的 `HttpURLConnection`。
+- `android/client/`：Kotlin/JVM 网络与配对库，解析二维码载荷、公开 health、v2 密封配对、加密状态/POST、吊销；**15 个 JUnit 测试通过**，其中 7 个会启动真实 Node 宿主进程并以回环临时端口验证跨语言互通。地址仅接受私网 IPv4 字面量（127/8 仅供测试），网络实现为不跟随重定向、绕过平台代理的 `HttpURLConnection`；依赖仅 `protocol` 与 `kotlinx-serialization-json`。
 - `android/app/`：Compose 占位外壳，已依赖 `:client` 但仍未接线；`:app:assembleDebug` 构建成功，产出 `android/app/build/outputs/apk/debug/app-debug.apk`（仅 debug 签名）。尚无扫码/凭据持久化/业务界面，未申请 `INTERNET` 权限，也未开启明文 HTTP。
 
 **独立宿主（`host/`，包名 `dsh-lan-host`）**

@@ -16,6 +16,7 @@ private val INSTANCE_ID = Regex("^[0-9a-f]{8}$")
 private val TICKET = Regex("^[A-Za-z0-9_-]{43}$")
 private val DEVICE_KEY = Regex("^[A-Za-z0-9_-]{43}$")
 private val KEY_ID = Regex("^[0-9a-f]{16}$")
+private val IPV4_OCTETS = Regex("^(?:0|[1-9][0-9]{0,2})(?:\\.(?:0|[1-9][0-9]{0,2})){3}$")
 
 data class PairingPayload(
     val version: Int,
@@ -80,11 +81,31 @@ internal fun normalizeLanBaseUrl(raw: String): String {
         throw IllegalArgumentException("局域网宿主地址无效", error)
     }
     require(uri.scheme?.lowercase(Locale.ROOT) == "http") { "局域网宿主地址必须使用 http://" }
-    require(!uri.host.isNullOrBlank()) { "局域网宿主地址缺少主机" }
+    val host = uri.host
+    require(!host.isNullOrBlank()) { "局域网宿主地址缺少主机" }
+    require(isPrivateOrLoopbackIpv4(host)) {
+        "局域网宿主地址必须指向 RFC1918 私网 IPv4（本机回环仅用于测试）"
+    }
     require(uri.rawUserInfo == null) { "局域网宿主地址不能包含用户信息" }
     require(uri.rawQuery == null && uri.rawFragment == null) { "局域网宿主地址不能包含查询或片段" }
     require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") { "局域网宿主地址必须是根地址" }
     return "http://${uri.rawAuthority.lowercase(Locale.ROOT)}"
+}
+
+/**
+ * Host addresses come from the QR payload, so never trust them as public targets.
+ * The host advertises only RFC1918 IPv4 literals; loopback keeps JVM interop tests local.
+ * Hostnames and IPv6 are deliberately deferred to the discovery phase.
+ */
+private fun isPrivateOrLoopbackIpv4(host: String): Boolean {
+    if (!IPV4_OCTETS.matches(host)) return false
+    val octets = host.split('.').map { it.toInt() }
+    if (octets.any { it !in 0..255 }) return false
+    val (first, second) = octets
+    return first == 10 ||
+        (first == 172 && second in 16..31) ||
+        (first == 192 && second == 168) ||
+        first == 127
 }
 
 class DshApiException(

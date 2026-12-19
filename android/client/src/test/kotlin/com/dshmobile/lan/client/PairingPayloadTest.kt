@@ -41,8 +41,49 @@ class PairingPayloadTest {
         assertThrows(IllegalArgumentException::class.java) {
             PairingPayload.parse(hostJson(url = "https://192.168.0.101:51887"))
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            PairingPayload.parse(hostJson(url = "http://192.168.0.101:51887/somewhere"))
+        for (url in listOf(
+            "http://192.168.0.101:51887/somewhere",
+            "http://user@192.168.0.101:51887",
+            "http://192.168.0.101:51887?x=1",
+            "http://192.168.0.101:51887#x",
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                PairingPayload.parse(hostJson(url = url))
+            }
+        }
+    }
+
+    @Test
+    fun `rejects public, link-local, CGNAT and hostname pairing URLs`() {
+        for (url in listOf(
+            "http://example.com:51887",
+            "http://localhost:51887",
+            "http://8.8.8.8:51887",
+            "http://0.0.0.0:51887",
+            "http://169.254.169.254:51887",
+            "http://100.64.0.1:51887",
+            "http://172.32.0.1:51887",
+            "http://192.168.0.101.nip.io:51887",
+        )) {
+            assertThrows("should reject $url", IllegalArgumentException::class.java) {
+                PairingPayload.parse(hostJson(url = url))
+            }
+        }
+    }
+
+    @Test
+    fun `accepts only RFC1918 IPv4 and loopback roots`() {
+        for (url in listOf(
+            "http://10.0.0.1:51887",
+            "http://172.16.0.1:51887",
+            "http://172.31.255.255:51887",
+            "http://192.168.0.101:51887",
+            "http://127.0.0.1:51887",
+        )) {
+            assertEquals(
+                url.removeSuffix("/"),
+                PairingPayload.parse(hostJson(url = url)).urls.single(),
+            )
         }
     }
 
