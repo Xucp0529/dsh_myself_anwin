@@ -196,3 +196,11 @@ Update `android/README.md` with client module status, test command, Android clea
 - [x] **Step 4: Commit**
 
 Commit docs and ping as `feat(android): add encrypted ping and document client integration`. Do not push or merge until final review.
+
+## 收尾核对
+
+- [x] 上游快照 `git diff be0e29d -- dsh-mobile-plugin-app-v0.5.201` 为空，未修改上游。
+- [x] 最终验证：Node 宿主 **63/63**；Android `:protocol:test` **21/21**、`:client:test` **15/15**、`:app:assembleDebug` 成功；`git diff --check` 通过。
+- [x] fresh reviewer（`client-reviewer`，范围 `7329081..be00e5d`）初评 **With fixes**：1 个 Important（N2 未限制公网主机），另按实际影响提级 M4（平台代理绕过 N2）、M1（JSON API 依赖未传递到 app 编译类路径）、M3（重定向无回归测试）。修复提交 `27c2e78`；修复后全部测试通过，**按流程不做二轮复审**。
+- [x] 评审、裁决与 deferred minors 记录在 [评审记录](../reviews/2026-12-20-android-client-pairing.md)。
+- [ ] 远端的推送/PR/合并留给用户选择，不在本轮自动执行。
