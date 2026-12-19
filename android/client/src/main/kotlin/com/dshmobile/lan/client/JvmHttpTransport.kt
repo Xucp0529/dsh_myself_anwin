@@ -1,5 +1,6 @@
 package com.dshmobile.lan.client
 
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -29,12 +30,29 @@ class JvmHttpTransport(
 
             if (body != null) {
                 connection.doOutput = true
-                connection.setFixedLengthStreamingMode(body.size)
+                // Bodies here are small and bounded by the host (24 KiB pairing /
+                // 256 KiB guarded). Do not use fixed-length streaming: the JDK
+                // HttpURLConnection discards a 401 error body in streaming mode.
                 connection.outputStream.use { it.write(body) }
             }
 
             val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val stream = if (status in 200..299) {
+                connection.inputStream
+            } else {
+                // The JDK handler only exposes the error body after inputStream has
+                // been attempted for some 401 responses (even though content-length
+                // is present). Try it once, then re-check errorStream.
+                var error = connection.errorStream
+                if (error == null) {
+                    error = try {
+                        connection.inputStream
+                    } catch (_: IOException) {
+                        connection.errorStream
+                    }
+                }
+                error
+            }
             val responseBody = stream?.use { it.readBytes() } ?: ByteArray(0)
             val responseHeaders = buildMap {
                 for ((name, values) in connection.headerFields) {

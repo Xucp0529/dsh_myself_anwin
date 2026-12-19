@@ -2,10 +2,16 @@ package com.dshmobile.lan.client
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import com.dshmobile.lan.protocol.DshEncoding
+import kotlin.math.abs
 
 class LanHostClientInteropTest {
     @get:Rule
@@ -33,5 +39,50 @@ class LanHostClientInteropTest {
         assertEquals(pairing.instanceId, health.instanceId)
         assertEquals("1", health.apiVersion)
         assertEquals("dsh-lan-host", health.implementation)
+    }
+
+    @Test
+    fun `pairing returns a session for the tested device without exposing its secrets`() {
+        val pairing = PairingPayload.parse(host.pairingJson)
+        val identity = DeviceIdentity.generate()
+        val device = DeviceInfo(
+            deviceId = "test-device-0001",
+            name = "Xiaomi 15",
+            platform = "android",
+            model = "24129PN74C",
+            osVersion = "HyperOS 2",
+            appVersion = "0.1.0",
+        )
+
+        val session = LanHostClient().pair(pairing, identity, device)
+
+        assertEquals(pairing.urls.first(), session.baseUrl)
+        assertEquals(pairing.name, session.hostName)
+        assertEquals(pairing.instanceId, session.instanceId)
+        assertEquals(pairing.urls, session.urls)
+        assertEquals(identity, session.identity)
+        assertEquals("test-device-0001", session.deviceId)
+        assertTrue(session.token.startsWith("${pairing.instanceId}."))
+        assertTrue(session.expiresAt > System.currentTimeMillis())
+        assertTrue(abs(session.clockOffsetMs) < 5_000)
+        val description = session.toString()
+        assertFalse(description.contains(session.token))
+        assertFalse(description.contains(session.identity.deviceKey))
+    }
+
+    @Test
+    fun `a wrong ticket is rejected and leaves the real ticket usable once`() {
+        val pairing = PairingPayload.parse(host.pairingJson)
+        val wrongTicket = DshEncoding.base64Url(ByteArray(32) { 0x5a })
+        assertNotEquals(pairing.ticket, wrongTicket)
+
+        val error = assertThrows(DshApiException::class.java) {
+            LanHostClient().pair(pairing.copy(ticket = wrongTicket), DeviceIdentity.generate())
+        }
+
+        assertEquals(401, error.status)
+        assertEquals("配对码错误", error.message)
+        val session = LanHostClient().pair(pairing, DeviceIdentity.generate())
+        assertTrue(session.token.startsWith("${pairing.instanceId}."))
     }
 }

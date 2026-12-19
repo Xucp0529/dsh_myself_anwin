@@ -5,12 +5,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.net.URI
 import java.net.URISyntaxException
+import java.security.SecureRandom
 import java.util.Locale
 
 private val INSTANCE_ID = Regex("^[0-9a-f]{8}$")
 private val TICKET = Regex("^[A-Za-z0-9_-]{43}$")
+private val DEVICE_KEY = Regex("^[A-Za-z0-9_-]{43}$")
+private val KEY_ID = Regex("^[0-9a-f]{16}$")
 
 data class PairingPayload(
     val version: Int,
@@ -96,6 +101,82 @@ data class HostHealth(
     val apiVersion: String,
     val implementation: String,
 )
+
+data class DeviceIdentity(
+    val deviceKey: String,
+    val keyId: String,
+) {
+    init {
+        require(KEY_ID.matches(keyId)) { "keyId 必须是 16 位小写十六进制" }
+        require(DEVICE_KEY.matches(deviceKey)) { "deviceKey 必须是 43 位 base64url" }
+        val raw = try {
+            DshEncoding.decodeBase64Url(deviceKey)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException("deviceKey 不是有效的 base64url", error)
+        }
+        require(raw.size == 32) { "deviceKey 必须解码为 32 字节" }
+    }
+
+    companion object {
+        fun generate(random: SecureRandom = SecureRandom()): DeviceIdentity {
+            val key = ByteArray(32).also(random::nextBytes)
+            val id = ByteArray(8).also(random::nextBytes)
+            return DeviceIdentity(
+                deviceKey = DshEncoding.base64Url(key),
+                keyId = id.toLowerHex(),
+            )
+        }
+    }
+}
+
+data class DeviceInfo(
+    val deviceId: String? = null,
+    val name: String? = null,
+    val platform: String? = "android",
+    val model: String? = null,
+    val osVersion: String? = null,
+    val appVersion: String? = null,
+) {
+    internal fun toJson(): JsonObject = buildJsonObject {
+        deviceId?.let { put("deviceId", it) }
+        name?.let { put("name", it) }
+        platform?.let { put("platform", it) }
+        model?.let { put("model", it) }
+        osVersion?.let { put("osVersion", it) }
+        appVersion?.let { put("appVersion", it) }
+    }
+}
+
+data class DshSession(
+    val baseUrl: String,
+    val hostName: String,
+    val instanceId: String,
+    val identity: DeviceIdentity,
+    val token: String,
+    val deviceId: String,
+    val expiresAt: Long,
+    val hostPlatform: String,
+    val clockOffsetMs: Long,
+    val urls: List<String>,
+) {
+    init {
+        require(baseUrl == normalizeLanBaseUrl(baseUrl)) { "会话地址必须是规范化的局域网根地址" }
+        require(INSTANCE_ID.matches(instanceId)) { "会话实例号无效" }
+        require(token.startsWith("$instanceId.")) { "凭据不属于这个宿主实例" }
+        require(expiresAt > 0) { "凭据过期时间无效" }
+    }
+
+    override fun toString(): String =
+        "DshSession(hostName=$hostName, baseUrl=$baseUrl, deviceId=$deviceId, expiresAt=$expiresAt)"
+}
+
+private fun ByteArray.toLowerHex(): String = buildString(size * 2) {
+    for (byte in this@toLowerHex) {
+        val value = byte.toInt() and 0xff
+        append("0123456789abcdef"[value ushr 4])
+        append("0123456789abcdef"[value and 0x0f])
+    }
+}
 
 internal fun JsonObject.stringField(name: String): String? {
     val value = this[name] as? JsonPrimitive ?: return null
