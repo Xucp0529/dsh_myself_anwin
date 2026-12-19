@@ -1,0 +1,33 @@
+{
+  "name": "dsh-lan-host",
+  "version": "0.1.0",
+  "description": "Independent LAN-only host for DeepSeek Harness mobile clients",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "dsh-lan-host": "bin/dsh-lan-host.js"
+  },
+  "files": [
+    "lib/**/*.js",
+    "bin/*.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
