@@ -1,0 +1,5 @@
+# Bundle layer for the independent LAN-only host. It replaces the official
+# dsh-mobile-plugin mount; do not enable both plugins at the same time.
+- insert:
+    - id: dsh-lan-host
+      name: 'dsh-lan-host'
