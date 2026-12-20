@@ -203,4 +203,4 @@ Commit docs and ping as `feat(android): add encrypted ping and document client i
 - [x] 最终验证：Node 宿主 **63/63**；Android `:protocol:test` **21/21**、`:client:test` **15/15**、`:app:assembleDebug` 成功；`git diff --check` 通过。
 - [x] fresh reviewer（`client-reviewer`，范围 `7329081..be00e5d`）初评 **With fixes**：1 个 Important（N2 未限制公网主机），另按实际影响提级 M4（平台代理绕过 N2）、M1（JSON API 依赖未传递到 app 编译类路径）、M3（重定向无回归测试）。修复提交 `27c2e78`；修复后全部测试通过，**按流程不做二轮复审**。
 - [x] 评审、裁决与 deferred minors 记录在 [评审记录](../reviews/2026-12-20-android-client-pairing.md)。
-- [x] 已按用户要求自动选择：将 1B 合入直接基线 `phase1/host-lan-core`（PR #1 的 head）并推送；PR #1 已更新为阶段 1A+1B，仍保持 open，未直接合入 `main`。
+- [x] 已自动决定并完成合并：PR #1（阶段 1A+1B）合入 `main` 的 merge commit 为 `d73eab4`；本地与远端 `phase1/host-lan-core`、本地 `phase1b/android-client-pairing` 已删除。
